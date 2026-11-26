@@ -913,9 +913,30 @@ public static class PlaysetChecks
             ChecksContext.Check("CK3 激活播放集名称非空", !string.IsNullOrWhiteSpace(active.Name));
 
             var activeMods = repository.GetPlaySetModsAsync(game, active.Id, CancellationToken.None).GetAwaiter().GetResult();
+            // Position 的真实契约是「按 position 升序读出」：仓储的 SELECT 就是 ORDER BY pm.position ASC，
+            // 官方库本身允许空洞与超出 0..n-1 的旧位次（实测本机激活集是 0,1,3,4,5,6,7,8）。
+            // 所以这里锁「非负 + 严格递增（即有序且不重复）」，连续 0..n-1 只打印 info。
+            // 连续性只由 PdxNext 自己写入时保证（Renumber / Move 的输出），不是官方库的既有数据契约。
+            var activePositions = activeMods.Select(mod => mod.Position).ToList();
+            var activePositionText = string.Join(",", activePositions);
             ChecksContext.Check(
-                "CK3 激活播放集 Position 连续 0..n-1",
-                activeMods.Select((mod, index) => mod.Position == index).All(flag => flag));
+                "CK3 激活播放集 Position 非负",
+                activePositions.All(position => position >= 0),
+                activePositionText);
+            ChecksContext.Check(
+                "CK3 激活播放集 Position 按库顺序严格递增",
+                activePositions.Zip(activePositions.Skip(1), (previous, next) => next > previous).All(flag => flag),
+                activePositionText);
+            if (!activePositions.Select((position, index) => position == index).All(flag => flag))
+            {
+                var missing = Enumerable.Range(0, activePositions.Count)
+                    .Where(position => !activePositions.Contains(position));
+                Console.WriteLine(
+                    "  info CK3 激活播放集 Position " + activePositionText
+                    + "（官方库允许空洞 / 超出 0..n-1；缺 " + string.Join(",", missing)
+                    + "，不参与断言。页面展示的次序由 _allMods 下标决定，与库里的原始位次无关）");
+            }
+
             ChecksContext.Check(
                 "CK3 激活播放集 Status 全为 ready_to_play",
                 activeMods.All(mod => mod.Status == "ready_to_play"));
