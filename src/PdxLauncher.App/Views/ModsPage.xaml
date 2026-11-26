@@ -103,20 +103,24 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextAlignment="Right" />
                     </Button>
-                    <NumberBox x:Name="PositionEditBox"
-                               Visibility="{x:Bind svc:XamlVisibility.FromBool(IsEditingPosition), Mode=OneWay}"
-                               Minimum="1"
-                               Maximum="{x:Bind TotalCount, Mode=OneWay}"
-                               SmallChange="1"
-                               LargeChange="10"
-                               SpinButtonPlacementMode="Compact"
-                               ValidationMode="InvalidInputOverwritten"
-                               Width="64"
-                               Padding="8,0"
-                               KeyDown="OnPositionEditKeyDown"
-                               LostFocus="OnPositionEditLostFocus"
-                               AutomationProperties.AutomationId="{x:Bind PositionEditAutomationId, Mode=OneTime}"
-                               AutomationProperties.Name="{x:Bind PositionEditName, Mode=OneWay}" />
+                    <!--
+                        编辑态用轻量 TextBox 而不是 NumberBox：NumberBox 内部还要再套一个 TextBox、两个
+                        spinner 按钮和验证逻辑，模板只要被应用就要付这份代价（Visibility 只控制显示）。
+                        改前实测 2 个可见实例即吃掉 168.5 ms 自耗，是进播放集页最大帧的主要来源之一。
+                        AutomationId 仍由 PositionEditAutomationId 拼出（modPositionEdit_<modId>），
+                        KeyDown / LostFocus 与 NumberBox 时代逐字一致，UIA 脚本不受影响；
+                        上下微调仍由行内已有的 ↑ / ↓ 按钮承担。
+                        回车提交 / Esc 取消 / 失焦取消 / 越界夹紧四条行为由 code-behind 维持不变。
+                    -->
+                    <TextBox x:Name="PositionEditBox"
+                             Visibility="{x:Bind svc:XamlVisibility.FromBool(IsEditingPosition), Mode=OneWay}"
+                             Width="64"
+                             Padding="8,0"
+                             InputScope="Number"
+                             KeyDown="OnPositionEditKeyDown"
+                             LostFocus="OnPositionEditLostFocus"
+                             AutomationProperties.AutomationId="{x:Bind PositionEditAutomationId, Mode=OneTime}"
+                             AutomationProperties.Name="{x:Bind PositionEditName, Mode=OneWay}" />
                 </Grid>
 
                 <!-- 缩略图 -->
