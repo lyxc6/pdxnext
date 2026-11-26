@@ -159,7 +159,8 @@
                   ScrollViewer.HorizontalScrollMode="Disabled"
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                   AutomationProperties.AutomationId="listAchievements"
-                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}">
+                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}"
+                  ContainerContentChanging="OnAchievementContainerContentChanging">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="Padding" Value="0" />
@@ -181,7 +182,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- 图标：没有图标时用占位方块，绝不留空洞 -->
+                        <!--
+                            图标：没有图标时用占位方块，绝不留空洞。
+                            外框留在 Phase 0（固定 48×48，不改变行高），真正的图标源延到 Phase 1：
+                            IconUrl 首次读取才会触发 DDS→PNG 解码，一屏行在同一帧里齐刷刷解码正是
+                            进成就页 / 滚动的长帧来源。
+                        -->
                         <Border Grid.Column="0"
                                 Width="48"
                                 Height="48"
@@ -197,26 +203,31 @@
                                           VerticalAlignment="Center"
                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                           AutomationProperties.AccessibilityView="Raw"
+                                          x:Phase="1"
                                           Visibility="{x:Bind svc:XamlVisibility.FromBoolInverse(HasIcon), Mode=OneWay}" />
                                 <Image Source="{x:Bind svc:XamlImage.FromPath(IconUrl, 48), Mode=OneTime}"
                                        Opacity="{x:Bind IconOpacity, Mode=OneTime}"
                                        Stretch="UniformToFill"
                                        AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasIcon), Mode=OneWay}" />
                             </Grid>
                         </Border>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <!-- 标题留在 Phase 0：它是行高的主要依据，先实化才不会整屏跳动。 -->
                             <TextBlock Text="{x:Bind Name, Mode=OneTime}"
                                        Style="{StaticResource BodyStrongTextBlockStyle}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
                                        TextTrimming="CharacterEllipsis" />
+                            <!-- 说明是两行换行文本，测量最贵，放到 Phase 1。 -->
                             <TextBlock Text="{x:Bind DescriptionText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
+                                       x:Phase="1"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
@@ -227,11 +238,13 @@
                             <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}" />
                             <TextBlock Text="{x:Bind RarityText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasRarity), Mode=OneWay}" />
                         </StackPanel>
 
@@ -246,9 +259,14 @@
                                 Content="{x:Bind ConditionToggleText, Mode=OneWay}"
                                 Visibility="{x:Bind svc:XamlVisibility.FromBool(HasConditionData), Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind ConditionToggleText, Mode=OneWay}"
+                                x:Phase="1"
                                 AutomationProperties.AutomationId="{x:Bind ConditionToggleAutomationId, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ConditionToggleText, Mode=OneWay}" />
 
+                        <!--
+                            条件详情默认全部收起，但模板里的展开区仍会被实化：它带 ScrollViewer 与多段换行文本，
+                            是行模板最重的一块。放到 Phase 1，先让行按骨架落位，再补内容。
+                        -->
                         <Border Grid.Column="0" Grid.ColumnSpan="3"
                                 Grid.Row="1"
                                 Padding="12"
@@ -257,6 +275,7 @@
                                 BorderBrush="{ThemeResource PdxCardStrokeBrush}"
                                 BorderThickness="1"
                                 Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowConditionDetails), Mode=OneWay}"
+                                x:Phase="1"
                                 AutomationProperties.AutomationId="{x:Bind ConditionDetailsAutomationId, Mode=OneTime}">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{x:Bind L.AchievementsConditionTitle, Mode=OneWay}"
@@ -312,6 +331,7 @@
                                    Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                    Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowNoConditionData), Mode=OneWay}"
+                                   x:Phase="1"
                                    AutomationProperties.AutomationId="{x:Bind ConditionNoDataAutomationId, Mode=OneTime}" />
                     </Grid>
                 </DataTemplate>
