@@ -113,6 +113,7 @@ public static class AchievementConditionChecks
             CheckTriggerLocalizationHint(fs, root);
             CheckDescriptionFallback(fs, root);
             CheckConceptLinksKeepText(fs, root);
+            CheckAbovGodScopeCondition(fs, root);
         }
         finally
         {
@@ -364,6 +365,69 @@ public static class AchievementConditionChecks
             shadowed.IsOfficialHint && shadowed.Summary.Contains("传奇主角", StringComparison.Ordinal)
             && shadowed.Summary.Contains("葬礼", StringComparison.Ordinal),
             shadowed.Summary);
+    }
+
+    /// <summary>
+    /// 截图对应的真实 CK3 条件：<c>exists = root.faith.religious_head</c> 只决定对象是否存在，
+    /// 真正要展示的是 <c>has_strong_hook</c>；不能把 exists 也说成一条达成条件。
+    /// </summary>
+    private static void CheckAbovGodScopeCondition(IFileSystem fs, string root)
+    {
+        var gameRoot = Path.Combine(root, "game-above-god");
+        var achievements = Path.Combine(gameRoot, "game", "common", "achievements");
+        var triggers = Path.Combine(gameRoot, "game", "common", "trigger_localization");
+        Directory.CreateDirectory(achievements);
+        Directory.CreateDirectory(triggers);
+        File.WriteAllText(
+            Path.Combine(achievements, "above_god.txt"),
+            """
+            above_god_achievement = {
+                happened = {
+                    custom_description = {
+                        text = above_god_achievement_trigger
+                        exists = root.faith.religious_head
+                        has_strong_hook = root.faith.religious_head
+                    }
+                }
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(triggers, "achievements.txt"),
+            """
+            above_god_achievement_trigger = {
+                global = ACHIEVEMENT_DESC_above_god_achievement
+            }
+
+            has_strong_hook = {
+                global = HAS_A_STRONG_HOOK_ON_CHARACTER
+            }
+            """);
+
+        var localization = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ACHIEVEMENT_DESC_above_god_achievement"] = "对你的[head_of_faith|E]持有[strong_hook|E]",
+            ["HAS_A_STRONG_HOOK_ON_CHARACTER"] = "对[TARGET_CHARACTER.GetShortUIName]拥有[strong_hook|E]",
+            ["game_concept_faith"] = "信仰",
+            ["game_concept_head_of_faith"] = "信仰领袖",
+            ["game_concept_strong_hook"] = "强牵制",
+            ["game_concept_character"] = "角色",
+        };
+
+        var info = new AchievementConditionReader(fs).Read(gameRoot, "above_god_achievement", localization);
+        ChecksContext.Check(
+            "成就条件: 截图案例能生成可读条件",
+            info.Status is AchievementConditionStatus.Readable or AchievementConditionStatus.PartiallyReadable
+            && info.Requirements.Any(line =>
+                line.Kind == AchievementConditionLineKind.Text
+                && line.Text.Contains("信仰领袖", StringComparison.Ordinal)
+                && line.Text.Contains("强牵制", StringComparison.Ordinal)
+                && !line.Text.Contains("TARGET_", StringComparison.Ordinal)),
+            string.Join(" | ", info.Requirements.Select(static line => line.Text)));
+
+        ChecksContext.Check(
+            "成就条件: exists 不冒充达成条件",
+            info.Requirements.All(line => !line.Text.Contains("exists", StringComparison.OrdinalIgnoreCase)),
+            string.Join(" | ", info.Requirements.Select(static line => line.Text)));
     }
 
     /// <summary>只统计 <see cref="ReadAllText"/> 次数的文件系统包装。</summary>

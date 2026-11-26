@@ -113,28 +113,64 @@
     <value>已解锁 {0} / {1}</value>
   </data>
   <data name="AchievementsConditionCollapse" xml:space="preserve">
-    <value>收起条件</value>
+    <value>关闭条件</value>
   </data>
   <data name="AchievementsConditionExpand" xml:space="preserve">
-    <value>展开条件</value>
+    <value>查看条件</value>
   </data>
   <data name="AchievementsConditionNoData" xml:space="preserve">
-    <value>暂无条件数据</value>
+    <value>未找到这条成就的可靠条件脚本，完整判定不可用。</value>
   </data>
   <data name="AchievementsConditionOfficialHint" xml:space="preserve">
     <value>官方提示</value>
   </data>
   <data name="AchievementsConditionPossibleScript" xml:space="preserve">
-    <value>前置限制</value>
+    <value>可用限制（脚本原文）</value>
   </data>
   <data name="AchievementsConditionSource" xml:space="preserve">
     <value>来源：{0}</value>
+  </data>
+  <data name="AchievementsConditionPaneTitle" xml:space="preserve">
+    <value>完成方式</value>
+  </data>
+  <data name="AchievementsConditionView" xml:space="preserve">
+    <value>查看条件</value>
+  </data>
+  <data name="AchievementsConditionClose" xml:space="preserve">
+    <value>关闭条件</value>
+  </data>
+  <data name="AchievementsConditionRequirements" xml:space="preserve">
+    <value>达成条件</value>
+  </data>
+  <data name="AchievementsConditionRestrictions" xml:space="preserve">
+    <value>限制条件</value>
+  </data>
+  <data name="AchievementsConditionTechnicalDetails" xml:space="preserve">
+    <value>技术详情</value>
+  </data>
+  <data name="AchievementsConditionPartial" xml:space="preserve">
+    <value>部分条件无法可靠翻译，完整内容见下方技术详情。</value>
+  </data>
+  <data name="AchievementsConditionScriptOnly" xml:space="preserve">
+    <value>部分条件只提供脚本判定，可在技术详情里查看原文。</value>
+  </data>
+  <data name="AchievementsConditionAnyOf" xml:space="preserve">
+    <value>满足其中任意一项</value>
+  </data>
+  <data name="AchievementsConditionAllOf" xml:space="preserve">
+    <value>同时满足以下全部</value>
+  </data>
+  <data name="AchievementsConditionNoneOf" xml:space="preserve">
+    <value>不满足以下条件</value>
+  </data>
+  <data name="AchievementsConditionTooMany" xml:space="preserve">
+    <value>条件较多，完整判定见技术详情。</value>
   </data>
   <data name="AchievementsConditionTitle" xml:space="preserve">
     <value>完成条件</value>
   </data>
   <data name="AchievementsConditionUnlockScript" xml:space="preserve">
-    <value>解锁判定</value>
+    <value>解锁判定（脚本原文）</value>
   </data>
   <data name="AchievementsEmptyTitle" xml:space="preserve">
     <value>没有可显示的成就</value>

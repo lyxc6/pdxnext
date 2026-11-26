@@ -25,7 +25,7 @@ public abstract class LocalizedObservableObject : ObservableObject
     public Localizer L => Localizer.Instance;
 
     /// <summary>在 ViewModel 里取文案（键请用生成的 <c>Keys.Xxx</c> 常量）。</summary>
-    protected static string T(string key, params object?[] args) => Localizer.Instance.T(key, args);
+    public static string T(string key, params object?[] args) => Localizer.Instance.T(key, args);
 
     /// <summary>语言变化后需要额外做的事（例如重建带本地化文字的选项列表）；默认什么都不做。</summary>
     protected virtual void Relocalize()

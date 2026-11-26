@@ -1,5 +1,6 @@
 namespace PdxLauncher.Checks;
 
+using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 
@@ -35,6 +36,7 @@ public static class SteamAchievementLocalizationChecks
             CheckCaching(fs, root);
             CheckMappingWithLocalization(fs, root);
             CheckCallResultBinding();
+            CheckConditionHints(fs, root);
         }
         finally
         {
@@ -485,6 +487,93 @@ public static class SteamAchievementLocalizationChecks
                     "\"SteamAPI_ManualDispatch_GetAPICallResult\"",
                     StringComparison.Ordinal),
             sourcePath ?? "找不到源码");
+    }
+
+    /// <summary>
+    /// 条件句需要的两套值缺一不可：触发器原文提供 <c>[TARGET_CHARACTER…]</c> 占位，
+    /// 概念文件提供「信仰领袖 / 强牵制」。之前只载入 triggers 时，实机显示成「对拥有强牵制」。
+    /// </summary>
+    private static void CheckConditionHints(IFileSystem fs, string root)
+    {
+        var install = Path.Combine(root, "condition-game");
+        var loc = Path.Combine(install, "game", "localization", "simp_chinese");
+        Directory.CreateDirectory(Path.Combine(loc, "triggers"));
+        Directory.CreateDirectory(Path.Combine(install, "game", "common", "achievements"));
+        Directory.CreateDirectory(Path.Combine(install, "game", "common", "trigger_localization"));
+        File.WriteAllText(
+            Path.Combine(loc, "achievements_l_simp_chinese.yml"),
+            "l_simp_chinese:\n"
+            + " ACHIEVEMENT_above_god_achievement: \"神在下，吾在上\"\n"
+            + " ACHIEVEMENT_DESC_above_god_achievement: \"对你的[head_of_faith|E]持有[strong_hook|E]\"\n");
+        File.WriteAllText(
+            Path.Combine(loc, "triggers", "character_triggers_l_simp_chinese.yml"),
+            "l_simp_chinese:\n"
+            + " HAS_A_STRONG_HOOK_ON_CHARACTER: \"对[TARGET_CHARACTER.GetShortUIName]拥有[strong_hook|E]\"\n"
+            + " game_concept_head_of_faith: \"信仰领袖\"\n"
+            + " game_concept_faith: \"信仰\"\n"
+            + " game_concept_strong_hook: \"强牵制\"\n");
+        File.WriteAllText(
+            Path.Combine(install, "game", "common", "achievements", "standard_achievements.txt"),
+            """
+            above_god_achievement = {
+                happened = {
+                    custom_description = {
+                        text = above_god_achievement_trigger
+                        exists = root.faith.religious_head
+                        has_strong_hook = root.faith.religious_head
+                    }
+                }
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(install, "game", "common", "trigger_localization", "achievements.txt"),
+            """
+            above_god_achievement_trigger = {
+                global = ACHIEVEMENT_DESC_above_god_achievement
+            }
+
+            has_strong_hook = {
+                global = HAS_A_STRONG_HOOK_ON_CHARACTER
+            }
+            """);
+
+        var table = SteamAchievementLocalization.LoadConditionHints(fs, install, "simp_chinese");
+        ChecksContext.Check(
+            "成就本地化: 触发器提示保留目标占位符",
+            table.TryGetValue("HAS_A_STRONG_HOOK_ON_CHARACTER", out var target)
+            && target!.Contains("TARGET_CHARACTER", StringComparison.Ordinal),
+            table.TryGetValue("HAS_A_STRONG_HOOK_ON_CHARACTER", out var raw) ? raw : "<missing>");
+        ChecksContext.Check(
+            "成就本地化: 概念/头衔文件也进条件字典",
+            table.TryGetValue("game_concept_head_of_faith", out var concept) && concept == "信仰领袖",
+            table.TryGetValue("game_concept_head_of_faith", out var value) ? value : "<missing>");
+
+        var achievementLoc = SteamAchievementLocalization.Load(
+            fs,
+            install,
+            "simp_chinese",
+            new SilentLogger(),
+            expectedNames: 1);
+        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, locValue) in achievementLoc)
+        {
+            merged[key] = locValue;
+        }
+
+        foreach (var (key, hintValue) in table)
+        {
+            merged[key] = hintValue;
+        }
+
+        var condition = new PdxLauncher.Achievements.AchievementConditionReader(fs)
+            .Read(install, "above_god_achievement", merged);
+        ChecksContext.Check(
+            "成就本地化: 截图案例条件能补出目标名词",
+            condition.Requirements.Any(line =>
+                line.Kind == PdxLauncher.Achievements.AchievementConditionLineKind.Text
+                && line.Text.Contains("信仰领袖", StringComparison.Ordinal)
+                && line.Text.Contains("强牵制", StringComparison.Ordinal)),
+            string.Join(" | ", condition.Requirements.Select(static line => line.Text)));
     }
 
     private static string? FindRepoFile(string relative)
