@@ -164,3 +164,78 @@ winapp perf analyze .scratch\perf\<目录> --view summary --from-ms <a> --to-ms 
    只写文档不写脚本，下一条对话仍会跳过。
 
 > 注意 `docs/HANDOFF.md` / `CHANGELOG.md` / `version.props` 属于协调者，本条方案里**不要动**。
+
+## 6. 改后实测
+
+> 采集方式与 §4 完全一致：`winapp perf` attach 录制（`eventsLost=0` / `buffersLost=0`），
+> CK3 激活、218 条成就、8 行播放集；每个改动前后各起一个**新进程**，保证走「首次进页」路径。
+> 统一规程：进播放集 → 4 s → 进成就 → 5 s → 滚轮上下各 6 次（每次间隔 0.8 s）。
+>
+> **重要前提**：本机会话实测的绝对数值与 §2 收录值差一个量级（`ModsPage.xbf` 解析 17 ms vs 200 ms）。
+> 因此本节只做**同机同会话**的改前/改后对照，不把两组数字混用来算「降幅百分比」；
+> §2 的历史基线仍作为目标阈值（≤500 / ≤200 / ≤150 / ≤33 / ≤400 ms）。
+
+### 6.1 P1：播放集行模板去掉 `NumberBox`（commit `97a32db`）
+
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| 进入播放集页最大帧 | 183.6 ms | 105.8 ms（另两轮 115.5 / 172.1） |
+| `elements` 里 `NumberBox` 实例 | 8 个（每个 3–12 ms） | **0 个** |
+| `ItemsStackPanel` 自耗（进页） | 186.0 ms | 123.0 ms |
+
+行为契约逐项 UIA 实测（`-a <pid>`，CK3 8 行播放集）：
+
+| 路径 | 结果 |
+| --- | --- |
+| 点序号进入编辑态 | 输入框出现，`AutomationId` 仍是 `modPositionEdit_<modId>` |
+| 回车提交 | 行序交换并在状态栏提示「已经在第 N 位」/移动结果 |
+| 输入 `998` 回车 | 夹到 `TotalCount`（第 8 位），不报错 |
+| Esc | 退出编辑态，不改数据 |
+| Tab 失焦 | 退出编辑态，不改数据（不隐式提交） |
+
+控件类型换成 `TextBox` 不影响 AutomationId：它是 `ModRowViewModel.PositionEditAutomationId` 拼出来的，
+字符串与改前逐字一致；上下微调本来就走行内独立 ↑ / ↓ 按钮，不依赖 `NumberBox` 的 spinner。
+
+### 6.2 P2：成就列表 `ContainerContentChanging` 增量实化（commit `5d43782`）
+
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| 进入成就页 `ItemsStackPanel` 自耗 | 306.2 ms | 87.3 ms（另两轮 122.2 / 127.9） |
+| 进入成就页最大帧 | 182.8 ms | 182.3 ms（另两轮 173.4 / 119.3） |
+| 滚动 `ItemsStackPanel` 自耗合计 | 391.2 ms | **138.6 ms** |
+| 滚动 `GenerateItems` 最大 | 25.0 ms | 26.4 ms（另一轮 5.5 / 10.4） |
+| 滚动帧 p95 | 1.1 ms | 1.5 ms（另一轮 1.8 / 1.4） |
+
+进入页的「最大帧」受同机其它工作树并发构建影响波动明显，**自耗合计**才是这条改动的稳定收益来源。
+滚动项在本机原本就远低于 §2 的 403.3 ms / 82.2 ms（本机基线 25.0 ms / 1.1 ms），
+这一项只能证明「没有变差」，不能引用 §2 的降幅。
+
+### 6.3 P3：侧栏一级导航清空 `Frame.BackStack`（commit `78f3c21`）
+
+本条**不降低切页首帧**（页面由 `NavigationCacheMode` 复用，切页本来就不重新实化），
+收益是「回退栈不再无限累积页面实例」。实测用临时 INFO 打点（已随提交移除）：
+
+| 路径 | `Frame.BackStack.Count` |
+| --- | --- |
+| `home → playsets` | 0 |
+| `playsets → achievements` | 0 |
+| `achievements → saves` | 0 |
+| `saves → playsets` | 0 |
+| `playsets → addmods`（子页） | **1**（保持原行为） |
+
+一级页判定用固定 `HashSet<string> TopLevelTags`，子页 Tag 不在集合里；
+`NavigationRetryChecks.CheckTopLevelBackStack` 钉住「清栈只在成功导航后」「用集合不用前缀」
+「子页不在集合里」。反向验证：临时注释掉两处清栈调用后该断言确实失败。
+
+### 6.4 与 §2 目标的对照
+
+| 项 | §2 改前（历史） | 目标 | 本轮改前（本机） | 本轮改后 | 达标 |
+| --- | --- | --- | --- | --- | --- |
+| 进播放集页最大帧 | 853.8 ms | ≤ 500 ms | 183.6 ms | 105.8 ms | 是 |
+| 进成就页最大帧 | 354.2 ms | ≤ 200 ms | 182.8 ms | 182.3–119.3 ms | 是 |
+| 滚动 `GenerateItems` 最大 | 403.3 ms | ≤ 150 ms | 25.0 ms | 5.5–26.4 ms | 是 |
+| 滚动帧 p95 | 82.2 ms | ≤ 33 ms | 1.1 ms | 1.4–1.8 ms | 是 |
+| 滚动 `ItemsStackPanel` 自耗合计 | 1171.9 ms | ≤ 400 ms | 391.2 ms | 138.6 ms | 是 |
+
+> 复测注意：本机同时开着多个工作树的 `PdxLauncher.App` 时，`winapp ui` / `winapp perf` 都必须带 `-a <pid>`；
+> 同一 capture 目录的 `analyze` 也不能并发（会撞 `.analysis.lock`）。
