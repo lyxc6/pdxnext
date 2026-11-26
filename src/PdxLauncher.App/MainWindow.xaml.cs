@@ -466,7 +466,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!_navigation.Navigate(NavigationService.SettingsTag, result))
+            // 回到设置页 = 回到一级页，把「设置 → MCP 密钥」的回退记录一起收掉。
+            if (!_navigation.Navigate(NavigationService.SettingsTag, result, isTopLevel: true))
             {
                 AppServices.Logger.Warn("带着 MCP 密钥结果回到设置页失败");
                 return;
@@ -555,7 +556,8 @@ public sealed partial class MainWindow : Window
         {
             // 必须带参数回去：播放集页靠它拿到勾选的 mod。
             // 左栏选中态同步成「播放集」（本页正是播放集页）。
-            if (!_navigation.Navigate(NavigationService.PlaySetsTag, result))
+            // 回到播放集页 = 回到一级页，把「播放集 → 添加模组」的回退记录一起收掉。
+            if (!_navigation.Navigate(NavigationService.PlaySetsTag, result, isTopLevel: true))
             {
                 AppServices.Logger.Warn("带着添加结果回到播放集页失败");
                 return;
@@ -1034,7 +1036,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!_navigation.Navigate(tag))
+            // 侧栏菜单项 = 一级导航：NavigationService 会据此清空回退栈。
+            if (!_navigation.Navigate(tag, parameter: null, isTopLevel: true))
             {
                 ReportNavigationFailure(tag);
                 return;
