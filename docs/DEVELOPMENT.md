@@ -1040,3 +1040,34 @@ call "%~dp0scripts\msg.cmd" P_EXE %TARGET%\PdxLauncher.App.exe
 
 - 4 的倍数在 100% / 125% / 150% / 200% 缩放下都落在整数物理像素上（4 DIP = 4 / 5 / 6 / 8 px），不会出现半像素模糊边。
 - 间距按语义取值（4/8/12/16/24）后，同类元素在不同页面自动一致，review 时不用逐页比像素。
+
+## 交互性能与帧预算测试（Performance Benchmarking）
+
+本项目采用 Windows App SDK CLI (`winapp perf` / ETW) 进行非侵入式、生产级精确的交互性能度量。
+
+### 常用测量命令
+
+```bat
+:: 1. 运行标准切页基准测试（自动切 播放集 -> Mod库 -> 存档 -> 成就 4个核心页）
+cmd /c dev.cmd perf
+
+:: 2. 测量指定页面的平滑滚动性能（例如成就长列表）
+pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
+
+:: 3. 测量播放集页滚动性能
+pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Mods
+
+:: 4. 全量场景综合测试（切页 + 滚动）
+pwsh -File scripts/measure-interaction.ps1 -Scenario All
+```
+
+### 帧预算（Frame Budget）裁决指标
+
+| 指标 | 目标预算 | 警告线 | 严重失败线 | 典型优化手段 |
+| :--- | :--- | :--- | :--- | :--- |
+| **切页最大帧 (Max Frame)** | ≤ 200 ms | 200~500 ms | > 500 ms | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
+| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | 33.3~50 ms | > 50 ms | `ContainerContentChanging` 分相加载、项模板轻量化 |
+| **列表项实化 (GenerateItems)** | ≤ 100 ms | 100~150 ms | > 150 ms | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
+| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 20~50 ms | > 50 ms | 减少高频分配、避免循环内闭包与大字符串拼接 |
+
+详见 [docs/PERF-BASELINE.md](file:///G:/Work/paradox启动器/docs/PERF-BASELINE.md)。

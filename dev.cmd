@@ -6,6 +6,7 @@ rem      dev.cmd            stop the old instance, build Release, self check, ru
 rem      dev.cmd build      stop the old instance, build + self check, do not run
 rem      dev.cmd nobuild    skip build, stop the old instance and run the exe
 rem      dev.cmd logs       run, then follow data\logs\pdxnext.log in this console
+rem      dev.cmd perf       run interaction benchmark (Navigation/Scroll)
 rem      dev.cmd /?         usage
 rem
 rem  ASCII only -- see build.cmd. Localized text lives in scripts\messages.txt.
@@ -44,6 +45,17 @@ if /i "%~1"=="run" (
 if /i "%~1"=="logs" (
     set "FOLLOW=1"
 )
+if /i "%~1"=="perf" (
+    shift
+    call "%ROOT%scripts\msg.cmd" V_PERF
+    where pwsh >nul 2>nul
+    if not errorlevel 1 (
+        pwsh -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
+    ) else (
+        powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
+    )
+    exit /b %ERRORLEVEL%
+)
 if /i "%~1"=="/?"     goto usage
 if /i "%~1"=="-h"     goto usage
 if /i "%~1"=="--help" goto usage
@@ -57,6 +69,7 @@ call "%ROOT%scripts\msg.cmd" V_USAGE3
 call "%ROOT%scripts\msg.cmd" V_USAGE4
 call "%ROOT%scripts\msg.cmd" V_USAGE5
 call "%ROOT%scripts\msg.cmd" V_USAGE6
+call "%ROOT%scripts\msg.cmd" V_USAGE7
 exit /b 0
 
 :argsdone

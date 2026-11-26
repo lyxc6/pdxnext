@@ -71,6 +71,7 @@ V_CHECKOK:      自检通过。
 V_NOEXE:[错误] 找不到已构建的可执行文件，先运行 dev.cmd build。
 V_EXPECT:        期望路径:
 V_START:启动 PdxNext...
+V_PERF:运行交互性能测量 (winapp perf)...
 V_EXE:  可执行文件:
 V_WAIT:      等待进程启动（最多 10 秒）...
 V_FAILSTART:[失败] 程序启动后 10 秒内退出，可能崩溃。日志:
@@ -86,6 +87,7 @@ V_USAGE3:  dev.cmd build      只构建 + 自检，不启动（验收用）
 V_USAGE4:  dev.cmd nobuild    不构建，直接结束旧实例并启动已构建的程序
 V_USAGE5:  dev.cmd logs       同上，启动后在本终端跟随日志（Ctrl+C 只停跟随）
 V_USAGE6:  dev.cmd nobuild logs  不构建，启动后跟随日志（快速看界面）
+V_USAGE7:  dev.cmd perf [args]   运行交互性能基准测量（Navigation/Scroll）
 V_PRESSKEY:按任意键关闭窗口...
 
 # status.cmd -- working tree status view
