@@ -16,10 +16,61 @@ public static class HomeNewsCarouselChecks
 
         CheckPolicy();
         CheckXamlWiring();
+        CheckCarouselTemplate();
         CheckCodeBehindWiring();
         CheckBilingualKeys();
 
         return ChecksContext.Failures - before;
+    }
+
+    /// <summary>
+    /// 卡片必须始终 451/246×230：进度点若独占一行，多卡槽位的图片会被压矮，
+    /// UniformToFill 随即裁掉左右两侧（用户看到的“歪”）。
+    /// </summary>
+    private static void CheckCarouselTemplate()
+    {
+        var path = FindRepoFile(Path.Combine("src", "PdxLauncher.App", "Controls", "NewsCarousel.xaml"));
+        if (!ChecksContext.Check("找到 NewsCarousel.xaml", path is not null, path ?? "未找到"))
+        {
+            return;
+        }
+
+        var text = File.ReadAllText(path!);
+        var dots = ExtractElement(text, "DotsPanel");
+        ChecksContext.Check(
+            "卡片模板没有把进度点放进独立行",
+            !dots.Contains("Grid.Row=", StringComparison.Ordinal)
+                && !text.Contains("<RowDefinition Height=\"Auto\"", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "进度点叠在卡内底部且不占高度",
+            dots.Contains("VerticalAlignment=\"Bottom\"", StringComparison.Ordinal)
+                && dots.Contains("Margin=\"0,0,0,12\"", StringComparison.Ordinal)
+                && dots.Contains("IsHitTestVisible=\"False\"", StringComparison.Ordinal));
+        var previous = ExtractElement(text, "PreviousButton");
+        var next = ExtractElement(text, "NextButton");
+        ChecksContext.Check(
+            "左右箭头内缩 8 DIP、保留系统按钮样式",
+            previous.Contains("Margin=\"8,0,0,0\"", StringComparison.Ordinal)
+                && next.Contains("Margin=\"0,0,8,0\"", StringComparison.Ordinal)
+                && !previous.Contains("ControlTemplate", StringComparison.Ordinal)
+                && !next.Contains("ControlTemplate", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "图片层保持 UniformToFill 并由代码做圆角裁剪",
+            text.Contains("x:Name=\"CardImage\"", StringComparison.Ordinal)
+                && text.Contains("Stretch=\"UniformToFill\"", StringComparison.Ordinal)
+                && text.Contains("x:Name=\"CardSurface\"", StringComparison.Ordinal));
+
+        var codePath = FindRepoFile(Path.Combine("src", "PdxLauncher.App", "Controls", "NewsCarousel.cs"));
+        if (ChecksContext.Check("找到 NewsCarousel.cs", codePath is not null, codePath ?? "未找到"))
+        {
+            var code = File.ReadAllText(codePath!);
+            ChecksContext.Check(
+                "卡片按实际尺寸做圆角裁剪，图片不超出圆角边框",
+                code.Contains("ApplyCornerClip", StringComparison.Ordinal)
+                    && code.Contains("CreateRoundedRectangleGeometry", StringComparison.Ordinal)
+                    && code.Contains("_clipGeometry.Size", StringComparison.Ordinal)
+                    && code.Contains("_cardSurface.SizeChanged", StringComparison.Ordinal));
+        }
     }
 
     private static void CheckPolicy()

@@ -6,8 +6,12 @@
 
     <!--
         官方公告槽位的轮播控件（对齐 Paradox Launcher 2026.14 的 .newsSlot）。
-        单卡时不渲染箭头与进度点；多卡时 2 秒自动切换，悬停显示左右箭头，底部显示进度段。
+        单卡时不渲染箭头与进度点；多卡时 2 秒自动切换，悬停显示左右箭头，进度段叠在卡内底部。
         尺寸由使用方传入（主页 main = 451x230、secondary = 246x230），控件只负责内容与状态。
+
+        卡片必须始终占满传入的 451/246x230：进度点用负偏移叠回卡内（官方
+        .slick-dots 是 position:relative; top:-16px），不能另占一行，否则多卡槽位的
+        图片会被压矮，UniformToFill 便开始裁掉左右两侧。
     -->
     <Style TargetType="local:NewsCarousel">
         <Setter Property="Width" Value="451" />
@@ -25,14 +29,8 @@
                           PointerEntered="OnRootPointerEntered"
                           PointerExited="OnRootPointerExited"
                           PointerMoved="OnRootPointerMoved">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
                         <Button
                             x:Name="CardButton"
-                            Grid.Row="0"
                             Padding="0"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch"
@@ -54,7 +52,7 @@
                                 BorderBrush="#66000000"
                                 BorderThickness="1"
                                 CornerRadius="4">
-                                <Grid>
+                                <Grid x:Name="CardSurface">
                                     <Image
                                         x:Name="CardImage"
                                         Stretch="UniformToFill"
@@ -97,8 +95,7 @@
 
                         <Button
                             x:Name="PreviousButton"
-                            Grid.Row="0"
-                            Margin="12,0,0,0"
+                            Margin="8,0,0,0"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Center"
                             Width="40"
@@ -111,8 +108,7 @@
                         </Button>
                         <Button
                             x:Name="NextButton"
-                            Grid.Row="0"
-                            Margin="0,0,12,0"
+                            Margin="0,0,8,0"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Width="40"
@@ -125,11 +121,12 @@
 
                         <StackPanel
                             x:Name="DotsPanel"
-                            Grid.Row="1"
+                            Margin="0,0,0,12"
                             Orientation="Horizontal"
                             HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
                             Spacing="4"
-                            Margin="0,8,0,0"
+                            IsHitTestVisible="False"
                             Visibility="Collapsed" />
                     </Grid>
                 </ControlTemplate>
