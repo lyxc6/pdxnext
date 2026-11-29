@@ -1,6 +1,7 @@
 namespace PdxLauncher.App.Views;
 
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PdxLauncher.App.Localization;
@@ -97,6 +98,55 @@ public sealed partial class AchievementsPage : Page
         AppServices.CurrentGameChanged -= OnCurrentGameChanged;
 
         _lifetime.Cancel();
+    }
+
+    /// <summary>
+    /// 行容器增量实化：Phase 0 只落骨架（图标框 + 标题），图标源、说明、状态与条件区由 XAML 的
+    /// <c>x:Phase="1"</c> 延后；这里在 Phase 0 再注册一次 Phase 1 回调，把读屏用的
+    /// Name 一次补齐（模板绑不到容器本身）。
+    /// <para>
+    /// 图标解析本来就是惰性的（<see cref="AchievementRowViewModel.IconUrl"/> 首次读取才解码 DDS），
+    /// 挪到 Phase 1 后，一屏行不会在同一帧里齐刷刷解图 —— 这是进页 / 滚动长帧的主要来源。
+    /// </para>
+    /// </summary>
+    private void OnAchievementContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not ListViewItem container)
+        {
+            return;
+        }
+
+        if (args.InRecycleQueue)
+        {
+            if (container.ContentTemplateRoot is FrameworkElement root)
+            {
+                AutomationProperties.SetName(root, string.Empty);
+            }
+
+            return;
+        }
+
+        // Phase 0 不做任何绑定，只安排下一相；读屏名字与内容一起在 Phase 1 补齐。
+        // 不写容器 AutomationId：行内状态 TextBlock 已经占用 achievement_<id>，
+        // 两处同名会让 UIA 命中多个元素。
+        if (args.Phase == 0 && args.Item is AchievementRowViewModel)
+        {
+            args.RegisterUpdateCallback(OnAchievementContainerPhase1);
+        }
+    }
+
+    /// <summary>Phase 1：内容已实化，补上模板根的可读名字（读屏按名字区分整行）。</summary>
+    private void OnAchievementContainerPhase1(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue || args.ItemContainer is not ListViewItem { ContentTemplateRoot: { } root })
+        {
+            return;
+        }
+
+        if (args.Item is AchievementRowViewModel row)
+        {
+            AutomationProperties.SetName(root, row.Name);
+        }
     }
 
     private void OnCurrentGameChanged(object? sender, GameInstallation? game)

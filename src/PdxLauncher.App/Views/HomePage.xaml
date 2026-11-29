@@ -291,6 +291,8 @@
                 「Viewbox + 水平 StackPanel」而不是三列 Grid —— Grid 会给隐藏的卡留空列。
                 Viewbox 只向下缩放：窗口窄于 991 时整行等比缩小，不裁切、不横向滚动。
                 每个槽位都是 NewsCarousel：单卡时不显示箭头/进度点，多卡时按官方 2 秒节奏轮播。
+                进度点叠在卡内底部（官方 .slick-dots 用负偏移），不额外占高度；
+                卡片本身始终是 451/246×230，图片不会被压矮后裁掉两侧。
             -->
             <Viewbox
                 x:Name="NewsRegion"

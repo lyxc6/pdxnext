@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="PdxLauncher.App.Views.AchievementsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -168,7 +168,8 @@
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                   KeyDown="OnAchievementListKeyDown"
                   AutomationProperties.AutomationId="listAchievements"
-                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}">
+                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}"
+                  ContainerContentChanging="OnAchievementContainerContentChanging">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="Padding" Value="0" />
@@ -186,7 +187,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- 图标：没有图标时用占位方块，绝不留空洞 -->
+                        <!--
+                            图标：没有图标时用占位方块，绝不留空洞。
+                            外框留在 Phase 0（固定 48×48，不改变行高），真正的图标源延到 Phase 1：
+                            IconUrl 首次读取才会触发 DDS→PNG 解码，一屏行在同一帧里齐刷刷解码正是
+                            进成就页 / 滚动的长帧来源。
+                        -->
                         <Border Grid.Column="0"
                                 Width="48"
                                 Height="48"
@@ -202,26 +208,31 @@
                                           VerticalAlignment="Center"
                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                           AutomationProperties.AccessibilityView="Raw"
+                                          x:Phase="1"
                                           Visibility="{x:Bind svc:XamlVisibility.FromBoolInverse(HasIcon), Mode=OneWay}" />
                                 <Image Source="{x:Bind svc:XamlImage.FromPath(IconUrl, 48), Mode=OneTime}"
                                        Opacity="{x:Bind IconOpacity, Mode=OneTime}"
                                        Stretch="UniformToFill"
                                        AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasIcon), Mode=OneWay}" />
                             </Grid>
                         </Border>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <!-- 标题留在 Phase 0：它是行高的主要依据，先实化才不会整屏跳动。 -->
                             <TextBlock Text="{x:Bind Name, Mode=OneTime}"
                                        Style="{StaticResource BodyStrongTextBlockStyle}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
                                        TextTrimming="CharacterEllipsis" />
+                            <!-- 说明是两行换行文本，测量最贵，放到 Phase 1。 -->
                             <TextBlock Text="{x:Bind DescriptionText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
+                                       x:Phase="1"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
@@ -232,11 +243,13 @@
                             <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}" />
                             <TextBlock Text="{x:Bind RarityText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasRarity), Mode=OneWay}" />
                             <Button HorizontalAlignment="Right"
                                     Padding="8,4"
@@ -247,6 +260,7 @@
                                     Content="{x:Bind ConditionEntryText, Mode=OneWay}"
                                     Visibility="{x:Bind svc:XamlVisibility.FromBool(HasConditionEntry), Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind ConditionToggleText, Mode=OneWay}"
+                                    x:Phase="1"
                                     AutomationProperties.AutomationId="{x:Bind ConditionToggleAutomationId, Mode=OneTime}"
                                     AutomationProperties.Name="{x:Bind ConditionEntryText, Mode=OneWay}" />
                         </StackPanel>

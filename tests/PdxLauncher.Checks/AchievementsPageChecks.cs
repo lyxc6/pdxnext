@@ -50,6 +50,7 @@ public static class AchievementsPageChecks
             CheckHiddenPresentation();
             CheckSchema();
             CheckUiContract(root);
+            CheckIncrementalRealization(root);
         }
         finally
         {
@@ -423,6 +424,57 @@ public static class AchievementsPageChecks
     private static void CheckSchema()
     {
         ChecksContext.Equal("成就条件: 快照缓存版本已升级", 3, AchievementSnapshotCache.SchemaVersion);
+    }
+
+    /// <summary>
+    /// 成就列表的增量实化（P2）：ListView 必须挂 <c>ContainerContentChanging</c>，
+    /// 行模板必须把图标源 / 说明 / 状态 / 条件区标成 <c>x:Phase="1"</c>，
+    /// 处理器必须在 Phase 0 注册下一相回调 —— 三者缺一，退化成一次性全量实化，
+    /// 进页与滚动的长帧就回来了。断言能真失败：删掉任一标记或改回全量绑定时都会红。
+    /// </summary>
+    private static void CheckIncrementalRealization(string root)
+    {
+        var app = Path.Combine(root, "src", "PdxLauncher.App");
+        var xaml = File.ReadAllText(Path.Combine(app, "Views", "AchievementsPage.xaml"));
+        var code = File.ReadAllText(Path.Combine(app, "Views", "AchievementsPage.xaml.cs"));
+
+        ChecksContext.Check(
+            "成就页: ListView 挂了 ContainerContentChanging",
+            xaml.Contains("ContainerContentChanging=\"OnAchievementContainerContentChanging\"", StringComparison.Ordinal));
+
+        // 模板切到 ItemTemplate 之后、结束标签之前的那一段。
+        var templateStart = xaml.IndexOf("<ListView.ItemTemplate>", StringComparison.Ordinal);
+        var templateEnd = xaml.IndexOf("</ListView.ItemTemplate>", StringComparison.Ordinal);
+        var template = templateStart >= 0 && templateEnd > templateStart
+            ? xaml[templateStart..templateEnd]
+            : string.Empty;
+        ChecksContext.Check("成就页: 找到成就行模板", template.Length > 0);
+
+        foreach (var (needle, label) in new[]
+                 {
+                     ("Source=\"{x:Bind svc:XamlImage.FromPath(IconUrl, 48), Mode=OneTime}\"", "图标源"),
+                     ("Text=\"{x:Bind DescriptionText, Mode=OneWay}\"", "说明文本"),
+                     ("Text=\"{x:Bind StatusText, Mode=OneWay}\"", "状态文本"),
+                     ("Command=\"{x:Bind OpenConditionCommand, Mode=OneTime}\"", "条件入口按钮"),
+                 })
+        {
+            var at = template.IndexOf(needle, StringComparison.Ordinal);
+            ChecksContext.Check("成就页: 行模板含" + label, at >= 0);
+            if (at >= 0)
+            {
+                // x:Phase 与目标属性在同一个元素上：往前找最近的开标签。
+                var open = template.LastIndexOf('<', at);
+                var element = open >= 0 ? template[open..template.IndexOf('>', at)] : string.Empty;
+                ChecksContext.Check("成就页: " + label + " 延到 Phase 1", element.Contains("x:Phase=\"1\"", StringComparison.Ordinal));
+            }
+        }
+
+        ChecksContext.Check(
+            "成就页: Phase 0 注册 Phase 1 回调",
+            code.Contains("args.RegisterUpdateCallback(OnAchievementContainerPhase1)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "成就页: Phase 1 回调带回收队列判断",
+            code.Contains("args.InRecycleQueue", StringComparison.Ordinal));
     }
 
     private static void CheckUiContract(string root)

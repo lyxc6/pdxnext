@@ -72,7 +72,7 @@ public static class ModsPageLayoutChecks
         CheckAutomationIds(xaml);
         CheckLayoutBranches(xaml);
         CheckSharedRowTemplate(xaml);
-        CheckNumberBoxPositionEditor(xaml, rowViewModel);
+        CheckPlaysetPositionEditor(xaml, rowViewModel);
         CheckRowContextMenu(xaml, rowViewModel);
         CheckTranslationRetryScope(root);
         CheckCandidateIsCheckToAdd(xaml);
@@ -157,10 +157,11 @@ public static class ModsPageLayoutChecks
     }
 
     /// <summary>
-    /// 行内序号编辑从 TextBox 换成 NumberBox：属性、事件与按行 AutomationId 一个都不能丢。
-    /// <c>modPositionEdit_</c> 是行 VM 拼出来的前缀，XAML 里只绑属性名，所以两边都查。
+    /// 行内序号编辑用轻量 TextBox（P1：去掉行模板里的 NumberBox，它是进页最大帧的主要来源）。
+    /// 契约不能丢的三件事：按行的 AutomationId（<c>modPositionEdit_</c> 前缀由行 VM 拼出）、
+    /// KeyDown / LostFocus 事件、数字键盘的 InputScope。XAML 里只绑属性名，所以前缀两边都查。
     /// </summary>
-    private static void CheckNumberBoxPositionEditor(string xaml, string rowViewModel)
+    private static void CheckPlaysetPositionEditor(string xaml, string rowViewModel)
     {
         var template = SliceTemplate(xaml, "PlaysetModRowTemplate");
         ChecksContext.Check("播放集页: 找到行模板（序号编辑）", template.Length > 0);
@@ -170,42 +171,28 @@ public static class ModsPageLayoutChecks
         }
 
         ChecksContext.Check(
-            "播放集页: 行模板序号编辑是 NumberBox",
-            template.Contains("<NumberBox", StringComparison.Ordinal));
+            "播放集页: 行模板序号编辑是轻量 TextBox（不再有 NumberBox）",
+            template.Contains("<TextBox x:Name=\"PositionEditBox\"", StringComparison.Ordinal)
+                && !template.Contains("<NumberBox", StringComparison.Ordinal));
         ChecksContext.Check(
-            "播放集页: 行模板同时出现 NumberBox 与 PositionEditAutomationId 绑定",
+            "播放集页: 序号编辑仍绑 PositionEditAutomationId",
             template.Contains("{x:Bind PositionEditAutomationId, Mode=OneTime}", StringComparison.Ordinal));
         ChecksContext.Check(
             "播放集页: 行 VM 仍生成 modPositionEdit_ 前缀的 AutomationId",
             rowViewModel.Contains("\"modPositionEdit_\"", StringComparison.Ordinal));
         ChecksContext.Check(
-            "播放集页: NumberBox Minimum=1",
-            template.Contains("Minimum=\"1\"", StringComparison.Ordinal));
+            "播放集页: 序号编辑用数字键盘 InputScope",
+            template.Contains("InputScope=\"Number\"", StringComparison.Ordinal));
         ChecksContext.Check(
-            "播放集页: NumberBox Maximum 绑 TotalCount",
-            template.Contains("Maximum=\"{x:Bind TotalCount, Mode=OneWay}\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox SmallChange=1",
-            template.Contains("SmallChange=\"1\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox LargeChange=10",
-            template.Contains("LargeChange=\"10\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox 步进按钮紧凑",
-            template.Contains("SpinButtonPlacementMode=\"Compact\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox 非法输入自动覆盖",
-            template.Contains("ValidationMode=\"InvalidInputOverwritten\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox 宽 64",
-            template.Contains("Width=\"64\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox Padding=8,0",
-            template.Contains("Padding=\"8,0\"", StringComparison.Ordinal));
-        ChecksContext.Check(
-            "播放集页: NumberBox 保留 KeyDown/LostFocus",
+            "播放集页: 序号编辑保留 KeyDown/LostFocus",
             template.Contains("KeyDown=\"OnPositionEditKeyDown\"", StringComparison.Ordinal)
                 && template.Contains("LostFocus=\"OnPositionEditLostFocus\"", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "播放集页: 序号编辑宽 64",
+            template.Contains("Width=\"64\"", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "播放集页: 序号编辑 Padding=8,0",
+            template.Contains("Padding=\"8,0\"", StringComparison.Ordinal));
     }
 
     /// <summary>

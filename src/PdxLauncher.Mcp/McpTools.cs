@@ -781,8 +781,8 @@ internal sealed class McpTools
         return text.Trim();
     }
 
-    private static string? ReadString(JsonObject arguments, string name) =>
-        arguments[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+    private static string? ReadString(JsonObject? arguments, string name) =>
+        arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     private static long ReadInt(JsonObject arguments, string name, long fallback) =>
         arguments[name] is JsonValue value && value.TryGetValue<long>(out var number) ? number : fallback;
