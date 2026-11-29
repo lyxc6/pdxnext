@@ -22,38 +22,51 @@ public sealed class AchievementRowViewModel : LocalizedObservableObject
 {
     private readonly AchievementEntry _entry;
     private readonly Func<AchievementIconPresentation?>? _iconFactory;
+    private readonly Action<AchievementRowViewModel>? _openDetails;
+    private readonly bool _showsConditionEntry;
 
     private AchievementIconPresentation? _icon;
     private bool _iconSettled;
-    private bool _isExpanded;
 
     /// <summary>
     /// 构造。<paramref name="iconPath"/> 是游戏自带图标的本地路径（见
     /// <c>AchievementIconResolver</c>）；为空时退回 <see cref="AchievementEntry.IconUrl"/>，
     /// 再没有就显示占位方块。
     /// </summary>
-    public AchievementRowViewModel(AchievementEntry entry, string? iconPath = null)
+    public AchievementRowViewModel(
+        AchievementEntry entry,
+        string? iconPath = null,
+        bool showsConditionEntry = true,
+        Action<AchievementRowViewModel>? openDetails = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         _entry = entry;
+        _showsConditionEntry = showsConditionEntry;
+        _openDetails = openDetails;
         _icon = string.IsNullOrWhiteSpace(iconPath) ? null : new AchievementIconPresentation(iconPath!, 1.0);
         _iconSettled = true;
         Condition = new AchievementConditionPresentation(entry);
-        ToggleConditionCommand = new AchievementToggleCommand(ToggleCondition);
+        OpenConditionCommand = new AchievementToggleCommand(OpenCondition);
     }
 
     /// <summary>
     /// 构造。图标在第一次读取 <see cref="IconUrl"/> / <see cref="HasIcon"/> / <see cref="IconOpacity"/>
     /// 时才解析，这样列表容器只实化前几行时不会为其余几百行解码 DDS。
     /// </summary>
-    public AchievementRowViewModel(AchievementEntry entry, Func<AchievementIconPresentation?> iconFactory)
+    public AchievementRowViewModel(
+        AchievementEntry entry,
+        Func<AchievementIconPresentation?> iconFactory,
+        bool showsConditionEntry = true,
+        Action<AchievementRowViewModel>? openDetails = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(iconFactory);
         _entry = entry;
+        _showsConditionEntry = showsConditionEntry;
+        _openDetails = openDetails;
         _iconFactory = iconFactory;
         Condition = new AchievementConditionPresentation(entry);
-        ToggleConditionCommand = new AchievementToggleCommand(ToggleCondition);
+        OpenConditionCommand = new AchievementToggleCommand(OpenCondition);
     }
 
     public string Id => _entry.Id;
@@ -106,22 +119,16 @@ public sealed class AchievementRowViewModel : LocalizedObservableObject
     /// <summary>列表行的自动化 id：UI 走查按成就 id 定位。</summary>
     public string AutomationId => "achievement_" + Id;
 
-    /// <summary>条件详情是否展开；每行新建时都是收起状态。</summary>
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        private set => SetProperty(ref _isExpanded, value);
-    }
+    /// <summary>条件入口按钮是否显示；不支持脚本的游戏整行不显示无意义的入口。</summary>
+    public bool HasConditionEntry => _showsConditionEntry;
 
-    /// <summary>命中的成就脚本才有可展开的详情；隐藏成就同样可展开。</summary>
+    /// <summary>是否命中成就脚本（没有命中时详情栏说明原因）。</summary>
     public bool HasConditionData => Condition.HasData;
 
-    /// <summary>行内折叠按钮入口：可点击区域跨越整行，不依赖 ListView 选中。</summary>
-    public ICommand ToggleConditionCommand { get; }
+    /// <summary>打开右侧条件详情；行内按钮与整行点击共用。</summary>
+    public ICommand OpenConditionCommand { get; }
 
     public AchievementConditionPresentation Condition { get; }
-
-    public bool ShowConditionDetails => IsExpanded && HasConditionData;
 
     public string ConditionSummary => Condition.SummaryText;
 
@@ -133,13 +140,14 @@ public sealed class AchievementRowViewModel : LocalizedObservableObject
 
     public bool ShowOfficialHint => Condition.ShowOfficialHint;
 
-    public bool ShowNoConditionData => IsExpanded && !HasConditionData;
+    public string ConditionEntryText => T(Keys.AchievementsConditionView);
 
-    public string ConditionToggleText => IsExpanded
-        ? T(Keys.AchievementsConditionCollapse)
-        : T(Keys.AchievementsConditionExpand);
+    public string ConditionToggleText => ConditionEntryText;
 
-    /// <summary>来源行的可读文案（本地化键 + 路径），不把键暴露给用户。</summary>
+    /// <summary>详情栏里的官方提示或成就说明；按状态换用不同文案。</summary>
+    public string ConditionNoDataText => T(Keys.AchievementsConditionNoData);
+
+    /// <summary>来源行的可读文案（本地化键 + 相对路径），不把键暴露给用户。</summary>
     public string ConditionSourceDisplay => Condition.SourceText.Length == 0
         ? string.Empty
         : T(Keys.AchievementsConditionSource, Condition.SourceText);
@@ -158,12 +166,9 @@ public sealed class AchievementRowViewModel : LocalizedObservableObject
 
     public string ConditionNoDataAutomationId => Condition.NoDataAutomationId;
 
-    private void ToggleCondition()
+    private void OpenCondition()
     {
-        IsExpanded = !IsExpanded;
-        OnPropertyChanged(nameof(ShowConditionDetails));
-        OnPropertyChanged(nameof(ShowNoConditionData));
-        OnPropertyChanged(nameof(ConditionToggleText));
+        _openDetails?.Invoke(this);
     }
 
     private AchievementIconPresentation ResolveIcon()

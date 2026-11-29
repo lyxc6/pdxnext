@@ -6,6 +6,7 @@ using System.Globalization;
 
 using PdxLauncher.App.Localization;
 using PdxLauncher.App.Services;
+using PdxLauncher.Achievements;
 using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Achievements;
 using PdxLauncher.Core.Contracts;
@@ -52,6 +53,8 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
     private int _filterIndex;
     private string _searchText = string.Empty;
     private IReadOnlyList<string> _filterOptions = [];
+    private AchievementRowViewModel? _selectedRow;
+    private bool _isConditionPaneOpen;
 
     /// <summary>构造（不带磁盘缓存，数据源直读；自检与降级路径用）。</summary>
     public AchievementsViewModel(IAchievementSource source)
@@ -231,6 +234,187 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
     /// </summary>
     public bool ShowFilterEmptyState => IsAvailable && _allRows.Count > 0 && Achievements.Count == 0;
 
+    /// <summary>右侧条件详情是否打开。关闭后列表恢复整宽。</summary>
+    public bool IsConditionPaneOpen => _isConditionPaneOpen;
+
+    /// <summary>列表区域是否应显示；空状态优先级高于列表。</summary>
+    public bool ShowAchievementList => Achievements.Count > 0;
+
+    /// <summary>当前在详情栏里展示的成就；关闭或筛掉时为空。</summary>
+    public AchievementRowViewModel? SelectedRow
+    {
+        get => _selectedRow;
+        private set
+        {
+            if (!SetProperty(ref _selectedRow, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(SelectedTitle));
+            OnPropertyChanged(nameof(SelectedDescription));
+            OnPropertyChanged(nameof(SelectedStatusText));
+            OnPropertyChanged(nameof(SelectedCondition));
+            OnPropertyChanged(nameof(SelectedIconUrl));
+            OnPropertyChanged(nameof(SelectedHasIcon));
+            OnPropertyChanged(nameof(SelectedIconOpacity));
+            OnPropertyChanged(nameof(SelectedAutomationId));
+            OnPropertyChanged(nameof(ConditionSourceDisplay));
+            OnPropertyChanged(nameof(SelectedConditionStatusText));
+            OnPropertyChanged(nameof(ShowSelectedOfficialHint));
+            OnPropertyChanged(nameof(HasDistinctOfficialHint));
+            OnPropertyChanged(nameof(ShowSelectedConditions));
+            OnPropertyChanged(nameof(SelectedIsSpoiler));
+            OnPropertyChanged(nameof(ShowConditionMissing));
+            OnPropertyChanged(nameof(HasConditionSource));
+            OnPropertyChanged(nameof(HasConditionLines));
+            OnPropertyChanged(nameof(HasRestrictionLines));
+            OnPropertyChanged(nameof(HasVisibleConditionLines));
+            OnPropertyChanged(nameof(HasVisibleRestrictionLines));
+            OnPropertyChanged(nameof(SelectedSpoilerNotice));
+            OnPropertyChanged(nameof(ShowRequirementSection));
+            OnPropertyChanged(nameof(ConditionLines));
+            OnPropertyChanged(nameof(RestrictionLines));
+            OnPropertyChanged(nameof(SelectedUnlockScript));
+            OnPropertyChanged(nameof(SelectedPossibleScript));
+            OnPropertyChanged(nameof(ConditionPaneTitle));
+            OnPropertyChanged(nameof(SelectedConditionSummary));
+        }
+    }
+
+    /// <summary>详情栏标题：有选中项时用成就名，否则显示空状态标题。</summary>
+    public string ConditionPaneTitle => T(Keys.AchievementsConditionPaneTitle);
+
+    public string SelectedTitle => SelectedRow?.Name ?? string.Empty;
+
+    public string SelectedDescription => SelectedRow?.DescriptionText ?? string.Empty;
+
+    public string SelectedStatusText => SelectedRow?.StatusText ?? string.Empty;
+
+    public AchievementConditionPresentation? SelectedCondition => SelectedRow?.Condition;
+
+    public string SelectedConditionSummary => SelectedRow?.Condition.SummaryText ?? string.Empty;
+
+    public string SelectedIconUrl => SelectedRow?.IconUrl ?? string.Empty;
+
+    public bool SelectedHasIcon => SelectedRow is { HasIcon: true };
+
+    public double SelectedIconOpacity => SelectedRow?.IconOpacity ?? 1.0;
+
+    public string SelectedAutomationId => "achievementDetails_" + (SelectedRow?.Id ?? "none");
+
+    /// <summary>是否有可读条件；为 false 时详情栏显示缺失原因或「仅脚本」提示。</summary>
+    public bool ShowSelectedConditions =>
+        SelectedRow?.Condition is { HasReadableConditions: true };
+
+    public bool ShowSelectedOfficialHint => SelectedRow?.ShowOfficialHint == true;
+
+    /// <summary>隐藏成就未解锁时，条件区同样按防剧透处理。</summary>
+    public bool SelectedIsSpoiler => SelectedRow is { IsHidden: true, IsUnlocked: false };
+
+    /// <summary>官方提示与成就说明不同时才单独展示，避免同一句出现两次。</summary>
+    public bool HasDistinctOfficialHint =>
+        ShowSelectedOfficialHint
+        && !string.Equals(SelectedRow?.ConditionSummary, SelectedRow?.DescriptionText, StringComparison.Ordinal);
+
+    public bool ShowConditionMissing =>
+        SelectedRow is null
+        || SelectedRow.Condition.Status == AchievementConditionStatus.Missing;
+
+    public string SelectedConditionStatusText => SelectedRow?.Condition.Status switch
+    {
+        AchievementConditionStatus.PartiallyReadable => T(Keys.AchievementsConditionPartial),
+        _ => string.Empty,
+    };
+
+    public string ConditionSourceDisplay => SelectedRow?.ConditionSourceDisplay ?? string.Empty;
+
+    /// <summary>来源是否可展示；来源已改成相对安装根路径。</summary>
+    public bool HasConditionSource => ConditionSourceDisplay.Length > 0;
+
+    public bool HasConditionLines => ConditionLines.Count > 0;
+
+    public bool HasRestrictionLines => RestrictionLines.Count > 0;
+
+    /// <summary>隐藏成就未解锁前不展示可读条件；完整脚本仍在技术详情里可选看。</summary>
+    public bool HasVisibleConditionLines => HasConditionLines && !SelectedIsSpoiler;
+
+    public bool HasVisibleRestrictionLines => HasRestrictionLines && !SelectedIsSpoiler;
+
+    public string SelectedSpoilerNotice => T(Keys.AchievementsHiddenDescription);
+
+    /// <summary>「达成条件」区是否有内容；缺失/仅脚本状态不再追加一段同义提示。</summary>
+    public bool ShowRequirementSection => HasVisibleConditionLines || ShowConditionMissing || SelectedIsSpoiler;
+
+    /// <summary>详情栏里的可读条件行。</summary>
+    public IReadOnlyList<AchievementConditionDisplayLine> ConditionLines =>
+        SelectedRow?.Condition.Requirements ?? [];
+
+    /// <summary>详情栏里的限制条件行。</summary>
+    public IReadOnlyList<AchievementConditionDisplayLine> RestrictionLines =>
+        SelectedRow?.Condition.Restrictions ?? [];
+
+    /// <summary>详情栏原始 happened 原文。</summary>
+    public string SelectedUnlockScript => SelectedRow?.ConditionUnlockText ?? string.Empty;
+
+    public string SelectedPossibleScript => SelectedRow?.ConditionPossibleText ?? string.Empty;
+
+    public string ConditionTitle => T(Keys.AchievementsConditionTitle);
+
+    public string ConditionOfficialHint => T(Keys.AchievementsConditionOfficialHint);
+
+    public string ConditionNoData => T(Keys.AchievementsConditionNoData);
+
+    public string ConditionUnlockScript => T(Keys.AchievementsConditionUnlockScript);
+
+    public string ConditionPossibleScript => T(Keys.AchievementsConditionPossibleScript);
+
+    public string ConditionRequirements => T(Keys.AchievementsConditionRequirements);
+
+    public string ConditionRestrictions => T(Keys.AchievementsConditionRestrictions);
+
+    public string ConditionTechnicalDetails => T(Keys.AchievementsConditionTechnicalDetails);
+
+    public string ConditionSource => T(Keys.AchievementsConditionSource);
+
+    public string ConditionAnyOf => T(Keys.AchievementsConditionAnyOf);
+
+    public string ConditionAllOf => T(Keys.AchievementsConditionAllOf);
+
+    public string ConditionNoneOf => T(Keys.AchievementsConditionNoneOf);
+
+    public string ConditionTooMany => T(Keys.AchievementsConditionTooMany);
+
+    public string ConditionClose => T(Keys.AchievementsConditionClose);
+
+    public string ConditionView => T(Keys.AchievementsConditionView);
+
+    /// <summary>
+    /// 打开条件抽屉。条件脚本不支持的条目也允许打开，由详情栏说明原因。
+    /// </summary>
+    public void OpenCondition(AchievementRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        SelectedRow = row;
+        if (!_isConditionPaneOpen)
+        {
+            _isConditionPaneOpen = true;
+            OnPropertyChanged(nameof(IsConditionPaneOpen));
+        }
+    }
+
+    /// <summary>关闭条件抽屉；行本身不保存展开态，重新打开时总是新的。</summary>
+    public void CloseCondition()
+    {
+        if (!_isConditionPaneOpen)
+        {
+            return;
+        }
+
+        _isConditionPaneOpen = false;
+        OnPropertyChanged(nameof(IsConditionPaneOpen));
+    }
+
     public string EmptyStateTitle => ShowEmptyState ? T(Keys.AchievementsEmptyTitle) : string.Empty;
 
     /// <summary>
@@ -290,6 +474,7 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
             _allRows.Clear();
             Achievements.Clear();
             SetLastUpdated(null);
+            CloseCondition();
             NotifyCountsChanged();
             IsBusy = false;
             Availability = AchievementAvailability.NotSupported;
@@ -302,6 +487,8 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
             ResetFilters();
             Achievements.Clear();
             _allRows.Clear();
+            SelectedRow = null;
+            CloseCondition();
             NotifyCountsChanged();
             _hasRenderedSnapshot = false;
             SetLastUpdated(null);
@@ -370,7 +557,11 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
         {
             // 惰性：行容器实化并读取 IconUrl 时才解析 / 解码，198 个 DDS 不会在进页面时同步解开。
             // 行只在这里建一次；之后改筛选 / 搜索只重排引用，图标解码绝不会重跑。
-            _allRows.Add(new AchievementRowViewModel(entry, () => ResolveIcon(game, entry)));
+            _allRows.Add(new AchievementRowViewModel(
+                entry,
+                () => ResolveIcon(game, entry),
+                showsConditionEntry: SupportsConditionScript(game.GameId),
+                openDetails: OpenCondition));
         }
 
         // 数据源说「可用」但一条都没有：按 Empty 解释，页面才有话说，而不是留一块空白。
@@ -381,6 +572,10 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
         // 切游戏时筛选已被重置为「全部」，所以这里重建出来的就是整份列表。
         RebuildVisibleRows();
     }
+
+    /// <summary>只有 Paradox 文本脚本能解析的游戏才显示「查看条件」入口。</summary>
+    private static bool SupportsConditionScript(string gameId) =>
+        gameId is "ck3" or "victoria3" or "stellaris" or "eu4" or "eu5" or "hoi4" or "imperator_rome";
 
     /// <summary>
     /// 失败且已有可显示的非空快照时保留缓存；没有缓存（或缓存是空列表）则照常把失败原因写进空状态。
@@ -521,6 +716,7 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(EmptyStateTitle));
         OnPropertyChanged(nameof(EmptyStateMessage));
+        OnPropertyChanged(nameof(ShowAchievementList));
     }
 
     /// <summary>
@@ -559,6 +755,13 @@ public sealed class AchievementsViewModel : LocalizedObservableObject
             {
                 Achievements.Add(row);
             }
+        }
+
+        // 当前详情里的条目被筛掉后不能继续展示，否则右侧内容与列表口径不一致。
+        if (_selectedRow is { } selected && !Achievements.Contains(selected))
+        {
+            SelectedRow = null;
+            CloseCondition();
         }
 
         NotifyCountsChanged();

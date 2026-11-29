@@ -227,7 +227,7 @@ public sealed class SteamAchievementSource : IAchievementSource
 
                 var localization = result is { Ok: true } ? LoadLocalization(game, result, appId) : null;
                 var snapshot = SteamAchievementMapping.FromHostResult(result, fetchedAt, localization);
-                return WithConditions(snapshot, game, localization);
+                return WithConditions(snapshot, game, localization, result is { Ok: true } ? LoadConditionHints(game) : null);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -354,6 +354,32 @@ public sealed class SteamAchievementSource : IAchievementSource
         }
     }
 
+    /// <summary>触发器提示的原始句式（含目标占位符）；条件解析专用，失败时返回空字典。</summary>
+    private IReadOnlyDictionary<string, string> LoadConditionHints(GameInstallation? game)
+    {
+        if (game is null || string.IsNullOrWhiteSpace(game.InstallRoot))
+        {
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        try
+        {
+            var language = SteamAchievementLocalization.ResolveLanguage(
+                _fileSystem,
+                game.GameDataDir,
+                _uiLanguage());
+            return SteamAchievementLocalization.LoadConditionHints(
+                _fileSystem,
+                game.InstallRoot,
+                language);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("读取条件提示失败，保留脚本原文：" + ex.GetType().Name + "：" + ex.Message);
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>
     /// 只给已成功映射的成就附加游戏脚本里的条件；失败 / 空列表 / 找不到脚本时保持原快照不变。
     /// 条件读取失败由 Reader 自行降级，这里不再多起任何 Steam 调用。
@@ -361,7 +387,8 @@ public sealed class SteamAchievementSource : IAchievementSource
     private static AchievementSnapshot WithConditions(
         AchievementSnapshot snapshot,
         GameInstallation? game,
-        IReadOnlyDictionary<string, string>? localization)
+        IReadOnlyDictionary<string, string>? localization,
+        IReadOnlyDictionary<string, string>? conditionHints)
     {
         if (snapshot.Availability != AchievementAvailability.Available
             || game is null
@@ -372,7 +399,7 @@ public sealed class SteamAchievementSource : IAchievementSource
         }
 
         var reader = new AchievementConditionReader(new FileSystem());
-        var strings = localization ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var strings = MergeConditionStrings(localization, conditionHints);
         var entries = new List<AchievementEntry>(snapshot.Entries.Count);
         foreach (var entry in snapshot.Entries)
         {
@@ -381,5 +408,33 @@ public sealed class SteamAchievementSource : IAchievementSource
         }
 
         return snapshot with { Entries = entries };
+    }
+
+    /// <summary>
+    /// 条件解析同时需要两套键：清洗后的本地化（概念名、标题名）和触发器原文（目标占位符）。
+    /// 只用清洗值会丢 [TARGET_CHARACTER…]，只用提示原文则查不到「信仰领袖」。
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> MergeConditionStrings(
+        IReadOnlyDictionary<string, string>? localization,
+        IReadOnlyDictionary<string, string>? conditionHints)
+    {
+        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (localization is not null)
+        {
+            foreach (var (key, value) in localization)
+            {
+                merged[key] = value;
+            }
+        }
+
+        if (conditionHints is not null)
+        {
+            foreach (var (key, value) in conditionHints)
+            {
+                merged[key] = value;
+            }
+        }
+
+        return merged;
     }
 }

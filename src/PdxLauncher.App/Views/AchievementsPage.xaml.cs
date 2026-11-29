@@ -3,6 +3,7 @@ namespace PdxLauncher.App.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using PdxLauncher.App.Localization;
 using PdxLauncher.App.Services;
 using PdxLauncher.App.ViewModels;
@@ -181,6 +182,37 @@ public sealed partial class AchievementsPage : Page
         {
             _viewModel.SearchText = text;
         }
+    }
+
+    /// <summary>点击整行打开右侧详情；行内按钮也是同一入口。</summary>
+    private void OnAchievementClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is AchievementRowViewModel row)
+        {
+            _viewModel.OpenCondition(row);
+        }
+    }
+
+    /// <summary>关闭详情抽屉并把焦点还给当前行；行本身不保存展开状态。</summary>
+    private void OnCloseConditionClick(object sender, RoutedEventArgs e)
+    {
+        _viewModel.CloseCondition();
+        if (AchievementList.ContainerFromItem(_viewModel.SelectedRow) is ListViewItem item)
+        {
+            item.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>Esc 在列表或抽屉里都关闭抽屉，焦点回到触发行。</summary>
+    private void OnAchievementListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || !_viewModel.IsConditionPaneOpen)
+        {
+            return;
+        }
+
+        _viewModel.CloseCondition();
+        e.Handled = true;
     }
 
     private Task ReloadAsync(bool force = false)

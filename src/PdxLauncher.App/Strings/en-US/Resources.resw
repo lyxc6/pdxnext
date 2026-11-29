@@ -113,19 +113,19 @@
     <value>Unlocked {0} / {1}</value>
   </data>
   <data name="AchievementsConditionCollapse" xml:space="preserve">
-    <value>Hide conditions</value>
+    <value>Close conditions</value>
   </data>
   <data name="AchievementsConditionExpand" xml:space="preserve">
-    <value>Show conditions</value>
+    <value>View conditions</value>
   </data>
   <data name="AchievementsConditionNoData" xml:space="preserve">
-    <value>No condition data available</value>
+    <value>No reliable condition script was found for this achievement.</value>
   </data>
   <data name="AchievementsConditionOfficialHint" xml:space="preserve">
     <value>Official hint</value>
   </data>
   <data name="AchievementsConditionPossibleScript" xml:space="preserve">
-    <value>Requirements</value>
+    <value>Availability restrictions (raw script)</value>
   </data>
   <data name="AchievementsConditionSource" xml:space="preserve">
     <value>Source: {0}</value>
@@ -134,7 +134,43 @@
     <value>Completion conditions</value>
   </data>
   <data name="AchievementsConditionUnlockScript" xml:space="preserve">
-    <value>Unlock trigger</value>
+    <value>Unlock trigger (raw script)</value>
+  </data>
+  <data name="AchievementsConditionPaneTitle" xml:space="preserve">
+    <value>How to unlock</value>
+  </data>
+  <data name="AchievementsConditionView" xml:space="preserve">
+    <value>View conditions</value>
+  </data>
+  <data name="AchievementsConditionClose" xml:space="preserve">
+    <value>Close conditions</value>
+  </data>
+  <data name="AchievementsConditionRequirements" xml:space="preserve">
+    <value>Completion conditions</value>
+  </data>
+  <data name="AchievementsConditionRestrictions" xml:space="preserve">
+    <value>Restrictions</value>
+  </data>
+  <data name="AchievementsConditionTechnicalDetails" xml:space="preserve">
+    <value>Technical details</value>
+  </data>
+  <data name="AchievementsConditionPartial" xml:space="preserve">
+    <value>Some conditions could not be translated reliably. See technical details for the full script.</value>
+  </data>
+  <data name="AchievementsConditionScriptOnly" xml:space="preserve">
+    <value>Some conditions are only available as raw script. Open technical details to view them.</value>
+  </data>
+  <data name="AchievementsConditionAnyOf" xml:space="preserve">
+    <value>Meet any one of the following</value>
+  </data>
+  <data name="AchievementsConditionAllOf" xml:space="preserve">
+    <value>Meet all of the following</value>
+  </data>
+  <data name="AchievementsConditionNoneOf" xml:space="preserve">
+    <value>Do not meet any of the following</value>
+  </data>
+  <data name="AchievementsConditionTooMany" xml:space="preserve">
+    <value>Too many conditions to show here. See technical details for the full logic.</value>
   </data>
   <data name="AchievementsEmptyTitle" xml:space="preserve">
     <value>No achievements to show</value>
