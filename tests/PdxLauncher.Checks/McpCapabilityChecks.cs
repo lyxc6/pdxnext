@@ -61,8 +61,13 @@ public static class McpCapabilityChecks
             "设置计划密钥不能提交播放集计划",
             !settingsPlanner.Allows("create_change_plan", "playsets"));
         ChecksContext.Check("全部能力允许任意工具", all.Allows("save_upload_draft") && all.AllowsAllCapabilities);
+        ChecksContext.Check("只读密钥允许能力发现元工具", readOnly.Allows("mcp_describe_capabilities"));
+        ChecksContext.Check("全部能力密钥允许能力发现元工具", all.Allows("mcp_describe_capabilities"));
         ChecksContext.Check("未知工具默认拒绝", !readOnly.Allows("unknown_tool"));
 
+        ChecksContext.Check(
+            "空能力列表保持无能力，不升级为全部",
+            McpCapabilityCatalog.Normalize([]).Count == 0);
         ChecksContext.Check(
             "旧 * 归一成全部能力",
             McpCapabilityCatalog.Normalize(["*"]).Count == McpCapabilityCatalog.All.Count);

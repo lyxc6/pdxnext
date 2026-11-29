@@ -35,7 +35,8 @@ public static class McpConnectionProbe
         string exePath,
         string dataRoot,
         bool enabled,
-        int timeoutMilliseconds = DefaultTimeoutMilliseconds)
+        int timeoutMilliseconds = DefaultTimeoutMilliseconds,
+        string? accessKeyToken = null)
     {
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
         {
@@ -68,8 +69,16 @@ public static class McpConnectionProbe
             process.StartInfo.ArgumentList.Add(dataRoot);
             process.StartInfo.ArgumentList.Add("--enabled");
             process.StartInfo.ArgumentList.Add(enabled ? "true" : "false");
-            process.StartInfo.ArgumentList.Add("--legacy-read-only");
-            process.StartInfo.ArgumentList.Add("true");
+            if (!string.IsNullOrWhiteSpace(accessKeyToken))
+            {
+                process.StartInfo.ArgumentList.Add("--access-key");
+                process.StartInfo.ArgumentList.Add(accessKeyToken);
+            }
+            else
+            {
+                process.StartInfo.ArgumentList.Add("--legacy-read-only");
+                process.StartInfo.ArgumentList.Add("true");
+            }
 
             if (!process.Start())
             {
@@ -125,12 +134,16 @@ public static class McpConnectionProbe
     {
         var lines = stdout
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => line.StartsWith('{'))
             .ToArray();
         if (lines.Length == 0)
         {
             var detail = string.IsNullOrWhiteSpace(stderr) ? "没有返回 JSON-RPC 消息" : stderr.Trim();
             return Result.Fail("NO_RESPONSE", detail);
+        }
+
+        if (lines.Any(line => !line.StartsWith('{')))
+        {
+            return Result.Fail("STDOUT_NOISE", "MCP stdout 混入了非 JSON 日志，协议客户端无法可靠解析");
         }
 
         string? version = null;
@@ -182,7 +195,7 @@ public static class McpConnectionProbe
             }
             catch (JsonException)
             {
-                // 非 JSON 行（日志混入 stdout）直接跳过。
+                return Result.Fail("STDOUT_NOISE", "MCP stdout 包含无法解析的 JSON-RPC 行");
             }
         }
 
@@ -193,7 +206,7 @@ public static class McpConnectionProbe
 
         if (!enabled)
         {
-            return new Result(true, "DISABLED", "MCP 总开关已关闭，工具表为空（符合预期）", version, protocol, 0, tools);
+            return Result.Fail("DISABLED", "MCP 总开关已关闭，工具表为空");
         }
 
         if (tools.Count == 0)

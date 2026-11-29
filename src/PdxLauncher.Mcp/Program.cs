@@ -43,26 +43,28 @@ internal static class Program
             var database = new PdxDatabase(fileSystem, logger, Path.Combine(dataRoot!, PdxDatabase.FileName));
             var history = new McpCallHistoryStore(database);
             var keyStore = new McpAccessKeyStore(database);
-            var accessKeySupplied = !string.IsNullOrWhiteSpace(accessKeyToken);
-            var authorizedKey = accessKeySupplied ? keyStore.Authenticate(accessKeyToken!) : null;
-            // 传了密钥却校验失败，必须拒绝；不能退化成「没传密钥」的兼容模式。
-            var accessState = McpAccessStatePolicy.Resolve(accessKeySupplied, authorizedKey);
-            if (accessState == McpAccessState.Rejected)
+            var documents = new SqliteJsonDocumentStore(database, logger, new SystemClock());
+            using var settingsStore = new AppSettingsStore(documents, logger);
+            var runtimeAuthorization = new McpRuntimeAuthorization(
+                keyStore,
+                settingsStore,
+                accessKeyToken,
+                enabled);
+            var initialAuthorization = runtimeAuthorization.Evaluate();
+            if (initialAuthorization.AccessState == McpAccessState.Rejected)
             {
                 logger.Warn("MCP 访问密钥无效、已禁用或已过期，工具调用将被拒绝");
             }
 
-            tools.SetAuthorizedKey(authorizedKey);
+            tools.SetAuthorizedKey(initialAuthorization.AuthorizedKey);
             var server = new McpServer(
                 input,
                 output,
                 Console.Error,
                 tools,
                 logger,
-                enabled,
-                history,
-                authorizedKey,
-                accessState);
+                runtimeAuthorization,
+                history);
             server.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
             return 0;
         }
@@ -84,7 +86,7 @@ internal static class Program
     {
         dataRoot = null;
         enabled = true;
-        legacyReadOnly = false;
+        legacyReadOnly = true;
         accessKeyToken = null;
         error = null;
 
