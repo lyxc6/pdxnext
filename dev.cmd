@@ -45,22 +45,23 @@ if /i "%~1"=="run" (
 if /i "%~1"=="logs" (
     set "FOLLOW=1"
 )
-if /i "%~1"=="perf" (
-    shift
-    call "%ROOT%scripts\msg.cmd" V_PERF
-    where pwsh >nul 2>nul
-    if not errorlevel 1 (
-        pwsh -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
-    ) else (
-        powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
-    )
-    exit /b %ERRORLEVEL%
-)
+if /i "%~1"=="perf" goto perf
 if /i "%~1"=="/?"     goto usage
 if /i "%~1"=="-h"     goto usage
 if /i "%~1"=="--help" goto usage
 shift
 goto parseargs
+
+:perf
+shift
+call "%ROOT%scripts\msg.cmd" V_PERF
+where pwsh >nul 2>nul
+if not errorlevel 1 (
+    pwsh -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
+) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\measure-interaction.ps1" %1 %2 %3 %4 %5 %6 %7 %8 %9
+)
+exit /b %ERRORLEVEL%
 
 :usage
 call "%ROOT%scripts\msg.cmd" V_USAGE1

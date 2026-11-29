@@ -70,8 +70,8 @@ $sections = @(
   @{ id='navSettingsOnline';     name='online';     want='cmbProxyMode,txtProxyUrl,txtProxyStatus,btnNetworkProbe,txtProbeSummary' },
   @{ id='navSettingsCache';      name='cache';      want='btnRefreshCache,btnClearAllCaches,tglOnlineDlcDescription,cmbDlcDescriptionRetention,tglOnlineNewsFeed,tglOnlineModThumbnail,cmbModThumbnailRetention,txtModThumbnailCachePath' },
   @{ id='navSettingsTranslation'; name='translation'; want='tglTranslateEnabled,cmbTranslateEngineMode,txtTranslateBaseUrl,pwdTranslateApiKey,txtTranslateModel,cmbTranslateTargetLanguage,tglTranslateNames,tglTranslateDescription,tglTranslateChangelog,tglTranslateComments,txtTranslateCacheDays,pwdTranslateMicrosoftKey,txtTranslateMicrosoftRegion,pwdTranslateGoogleKey,btnTranslateTest,txtTranslateTestResult' },
-  @{ id='navSettingsMcp';       name='mcp';       want='txtMcpOverviewStatus,txtMcpOverviewToolCount,txtMcpOverviewCallCount,txtMcpOverviewSuccessRate,tglMcpEnabled,tglMcpDraftWrite,cmbMcpClientKind,txtMcpPermission,btnCreateMcpKey,lstMcpAccessKeys,cmbMcpFilterTool,cmbMcpFilterOutcome,cmbMcpFilterKey,btnRefreshMcpCalls,lstMcpRecentCalls,btnMcpCallsPrevious,btnMcpCallsNext,btnClearMcpCalls,btnExportMcpCalls' },
-  @{ id='navSettingsAdvanced';   name='advanced';   want='tglWriteDlcSignature,btnRegenerateDlcSignature' },
+  @{ id='navSettingsMcp';       name='mcp';       want='txtMcpOverviewStatus,txtMcpOverviewToolCount,txtMcpOverviewCallCount,txtMcpOverviewSuccessRate,btnRunMcpProbe,tglMcpEnabled,btnOpenMcpGuide,cmbMcpClientKind,txtMcpPermission,btnNewMcpKey,cmbMcpFilterTool,cmbMcpFilterOutcome,cmbMcpFilterKey,btnRefreshMcpCalls,lstMcpRecentCalls,btnMcpCallsPrevious,btnMcpCallsNext,btnClearMcpCalls,btnExportMcpCalls'; marker='txtMcpOverviewStatus' },
+  @{ id='navSettingsAdvanced';   name='advanced';   want='tglWriteDlcSignature,btnRegenerateDlcSignature'; marker='txtPatchStatus' },
   @{ id='navSettingsAbout';     name='about';     want='txtLauncherVersion,txtInstallMode,tglAutoCheckUpdates,btnCheckUpdates,txtLastUpdateCheck,txtUpdateStatus' }
 )
 
@@ -108,6 +108,22 @@ function ScrollToBottom {
       if ($sp.Current.VerticallyScrollable) {
         $sp.SetScrollPercent(-1, 100)
         Start-Sleep -Milliseconds 700
+        return $true
+      }
+    }
+  }
+  return $false
+}
+
+function ScrollToTop {
+  $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'ScrollViewer')
+  $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c)
+  foreach ($e in $all) {
+    $sp = $null
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$sp)) {
+      if ($sp.Current.VerticallyScrollable) {
+        $sp.SetScrollPercent(-1, 0)
+        Start-Sleep -Milliseconds 500
         return $true
       }
     }
@@ -250,10 +266,41 @@ function SelectNavItem([string]$id) {
   return $false
 }
 
+function InvokeId([string]$id) {
+  $el = ById $id
+  if (-not $el) { return $false }
+  $pattern = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+    try { $pattern.Invoke(); return $true } catch { return $false }
+  }
+  return $false
+}
+
+function InvokeId([string]$id) {
+  $el = ById $id
+  if (-not $el) { return $false }
+  $pattern = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+    try { $pattern.Invoke(); return $true } catch { return $false }
+  }
+  return $false
+}
+
 $failed = 0
 foreach ($s in $sections) {
   if (-not (SelectNavItem $s.id)) { "SELECT_FAILED=$($s.id)"; $failed++; continue }
   Start-Sleep -Milliseconds 1200
+
+  # 确认选中的确实是这一节：导航项复用同一实例时，SelectionItem.Select 偶尔不切换内容。
+  if ($s.marker) {
+    $switched = $false
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+      if (ById $s.marker) { $switched = $true; break }
+      if (-not (SelectNavItem $s.id)) { break }
+      Start-Sleep -Milliseconds 1200
+    }
+    if (-not $switched) { "SECTION_NOT_SWITCHED=$($s.name)"; $failed++ }
+  }
 
   # 翻译节的凭据输入区按「翻译引擎」档位显隐（自动档位才同时显示三组），
   # 因此校验前先把档位切到第一项（自动），校验完再还原用户原本的档位。
@@ -272,6 +319,11 @@ foreach ($s in $sections) {
 
   ExpandCollapsedRegions
   $ids = Ids
+  # 危险区在滚动内容底部：UIA 只把视口内元素放进 automation tree，采集前先滚到底。
+  if ($s.name -eq 'advanced') {
+    ScrollToBottom
+    $ids = Ids
+  }
   $missing = @()
   foreach ($w in $s.want.Split(',')) { if ($ids -notcontains $w) { $missing += $w } }
   if ($missing.Count -gt 0) { $failed++ }
@@ -282,6 +334,11 @@ foreach ($s in $sections) {
 
   if ($s.name -eq 'cache' -and (ScrollToBottom)) {
     Shot 'settings-cache-bottom'
+    ScrollToTop
+  }
+
+  if ($s.name -eq 'advanced') {
+    ScrollToTop
   }
 
   if ($s.name -eq 'translation' -and $restoreEngineIndex -gt 0) {
