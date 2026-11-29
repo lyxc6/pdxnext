@@ -13,7 +13,7 @@ public abstract class LocalizedObservableObject : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    protected static string T(string key, params object?[] args)
+    public static string T(string key, params object?[] args)
     {
         var text = args.Length == 0 ? key : key + ":" + string.Join("|", args.Select(static arg => arg?.ToString()));
         return Localizer.Prefix + text;
@@ -94,6 +94,18 @@ internal static class Keys
     public const string AchievementsConditionNoData = "AchievementsConditionNoData";
     public const string AchievementsConditionExpand = "AchievementsConditionExpand";
     public const string AchievementsConditionCollapse = "AchievementsConditionCollapse";
+    public const string AchievementsConditionPaneTitle = "AchievementsConditionPaneTitle";
+    public const string AchievementsConditionView = "AchievementsConditionView";
+    public const string AchievementsConditionClose = "AchievementsConditionClose";
+    public const string AchievementsConditionRequirements = "AchievementsConditionRequirements";
+    public const string AchievementsConditionRestrictions = "AchievementsConditionRestrictions";
+    public const string AchievementsConditionTechnicalDetails = "AchievementsConditionTechnicalDetails";
+    public const string AchievementsConditionPartial = "AchievementsConditionPartial";
+    public const string AchievementsConditionScriptOnly = "AchievementsConditionScriptOnly";
+    public const string AchievementsConditionAnyOf = "AchievementsConditionAnyOf";
+    public const string AchievementsConditionAllOf = "AchievementsConditionAllOf";
+    public const string AchievementsConditionNoneOf = "AchievementsConditionNoneOf";
+    public const string AchievementsConditionTooMany = "AchievementsConditionTooMany";
 
     // 添加模组页相关键（AddModsViewModel 被链接进自检时用；这里的字面值只是稳定的假译文）。
     public const string ModsAddPageSortByName = "ModsAddPageSortByName";

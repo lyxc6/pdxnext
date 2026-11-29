@@ -1,6 +1,7 @@
 namespace PdxLauncher.Achievements;
 
 using System.Globalization;
+using System.Text;
 
 using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Steam;
@@ -40,7 +41,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>提示键间接层索引，按安装目录缓存（只在第一次 <see cref="Read"/> 时建立）。</summary>
-    private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _hintKeyIndexes =
+    private readonly Dictionary<string, IReadOnlyDictionary<string, TriggerHint>> _hintKeyIndexes =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -57,6 +58,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
         "",
         "game/common/achievements",
         "game/main_menu/common/achievements",
+        "game/common",
         "common",
     ];
 
@@ -88,7 +90,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
             var hit = FindBlock(files, name);
             if (hit is { } found)
             {
-                return BuildInfo(found.Block, name, found.Path, strings, hintKeys);
+                return BuildInfo(found.Block, name, RelativeSource(installRoot, found.Path), strings, hintKeys);
             }
 
             // 未命中才关心「脚本是不是变了」：命中路径只做字典查找，218 条成就不会重复枚举目录。
@@ -101,7 +103,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
             files = GetIndex(installRoot, force: true);
             hintKeys = _hintKeyIndexes[installRoot];
             return FindBlock(files, name) is { } refreshed
-                ? BuildInfo(refreshed.Block, name, refreshed.Path, strings, hintKeys)
+                ? BuildInfo(refreshed.Block, name, RelativeSource(installRoot, refreshed.Path), strings, hintKeys)
                 : AchievementConditionInfo.Empty;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
@@ -151,7 +153,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
 
         var signature = BuildSignature(installRoot);
         var files = new List<ScriptFileIndex>();
-        var hintIndex = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var hintIndex = new Dictionary<string, TriggerHint>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in FindScriptPaths(installRoot))
         {
             string text;
@@ -196,10 +198,10 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
 
                 foreach (var (key, block) in ReadTopLevelBlocks(text))
                 {
-                    var target = ReadFieldValue(block, "global");
-                    if (target.Length > 0 && IsKeyToken(target))
+                    var hint = TriggerHint.FromBlock(block);
+                    if (hint.HasAny)
                     {
-                        hintIndex.TryAdd(key, target);
+                        hintIndex.TryAdd(key, hint);
                     }
                 }
             }
@@ -408,6 +410,22 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
                 continue;
             }
 
+            if (relative.EndsWith("common", StringComparison.Ordinal))
+            {
+                foreach (var path in EnumerateFiles(directory, "achievements.txt")
+                    .Concat(EnumerateFiles(Path.Combine(directory, "achievements"), "*.txt").Where(p =>
+                        !p.Replace('\\', '/').Contains("/trigger_localization/", StringComparison.OrdinalIgnoreCase)))
+                    .Concat(EnumerateFiles(Path.Combine(directory, "achievement_groups"), "*.txt")))
+                {
+                    if (seen.Add(path))
+                    {
+                        yield return path;
+                    }
+                }
+
+                continue;
+            }
+
             foreach (var path in EnumerateFiles(directory, "*.txt"))
             {
                 if (seen.Add(path))
@@ -538,7 +556,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
         string apiName,
         string sourceFile,
         IReadOnlyDictionary<string, string> localization,
-        IReadOnlyDictionary<string, string> hintKeys)
+        IReadOnlyDictionary<string, TriggerHint> hintKeys)
     {
         var happened = FindFieldText(block, "happened", out var happenedComplete);
         var possible = FindFieldText(block, "possible", out _);
@@ -560,12 +578,487 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
             summary = ResolveSummary(SteamAchievementLocalization.DescriptionKeyPrefix + apiName, localization, hintKeys);
         }
 
+        var requirements = BuildReadableConditions(happened, localization, hintKeys, out var unlockReadable);
+        var restrictions = BuildReadableConditions(possible, localization, hintKeys, out var possibleReadable);
+        var readable = unlockReadable && possibleReadable;
+        var anythingReadable = requirements.Count > 0 || restrictions.Count > 0;
+        var status = readable && anythingReadable
+            ? AchievementConditionStatus.Readable
+            : anythingReadable ? AchievementConditionStatus.PartiallyReadable : AchievementConditionStatus.ScriptOnly;
+
         return new AchievementConditionInfo(
             summary,
+            requirements,
+            restrictions,
             happenedComplete ? Truncate(happened) : string.Empty,
             Truncate(possible),
             sourceFile,
-            summary.Length > 0);
+            summary.Length > 0,
+            status);
+    }
+
+    /// <summary>
+    /// 把一段触发器块转成可读行。只解析能精确映射的叶子；包装块本身不产生行。
+    /// 返回的 <paramref name="complete"/> 表示是否所有叶子都成功映射。
+    /// </summary>
+    private static IReadOnlyList<AchievementConditionLine> BuildReadableConditions(
+        string block,
+        IReadOnlyDictionary<string, string> localization,
+        IReadOnlyDictionary<string, TriggerHint> hintKeys,
+        out bool complete)
+    {
+        complete = true;
+        if (string.IsNullOrWhiteSpace(block))
+        {
+            return [];
+        }
+
+        var lines = new List<AchievementConditionLine>();
+        var count = 0;
+        var tooMany = false;
+        ParseConditionScope(
+            block,
+            0,
+            localization,
+            hintKeys,
+            lines,
+            ref count,
+            ref complete,
+            false,
+            ref tooMany);
+
+        if (tooMany)
+        {
+            lines.Add(new AchievementConditionLine(string.Empty, 0, AchievementConditionLineKind.TooMany));
+        }
+
+        if (lines.Count == 0)
+        {
+            complete = false;
+        }
+
+        return lines;
+    }
+
+    private const int MaxReadableConditions = 6;
+    private const int MaxReadableDepth = 2;
+
+    /// <summary>
+    /// 递归解析一段触发器。所有包装块（AND / OR / NOT / scope）只改变行的层级，
+    /// 不进入技术详情以外的地方。能精确映射的叶子才写进 <paramref name="lines"/>。
+    /// </summary>
+    private static void ParseConditionScope(
+        string block,
+        int depth,
+        IReadOnlyDictionary<string, string> localization,
+        IReadOnlyDictionary<string, TriggerHint> hintKeys,
+        List<AchievementConditionLine> lines,
+        ref int count,
+        ref bool complete,
+        bool isNegated,
+        ref bool tooMany)
+    {
+        var index = 0;
+        while (index < block.Length)
+        {
+            if (!TryFindAssignment(block, index, out var key, out var valueStart))
+            {
+                break;
+            }
+
+            index = valueStart;
+            if (string.Equals(key, "limit", StringComparison.OrdinalIgnoreCase))
+            {
+                if (index < block.Length && block[index] == '{')
+                {
+                    if (!TryReadBlock(block, index, out _, out var next))
+                    {
+                        complete = false;
+                        return;
+                    }
+
+                    // limit 只限定搜索范围，不是玩家要满足的达成条件；整块跳过。
+                    index = next;
+                    continue;
+                }
+
+                index = valueStart;
+                SkipToNextLine(block, ref index);
+                continue;
+            }
+
+            if (index >= block.Length)
+            {
+                break;
+            }
+
+            if (block[index] == '{')
+            {
+                if (!TryReadBlock(block, index, out var child, out var nextIndex))
+                {
+                    complete = false;
+                    return;
+                }
+
+                // 作用域（faith / dynasty / any_held_title…）的块不是逻辑分组，
+                // 不显示「同时满足」，其叶子直接接在当前层级下。
+                if (key is not ("and" or "or" or "nor" or "not" or "nand"))
+                {
+                    ParseConditionScope(
+                        child,
+                        depth + 1,
+                        localization,
+                        hintKeys,
+                        lines,
+                        ref count,
+                        ref complete,
+                        isNegated,
+                        ref tooMany);
+                    index = nextIndex;
+                    continue;
+                }
+
+                var kind = WrapperKind(key);
+                if (kind is AchievementConditionLineKind.AnyOf or AchievementConditionLineKind.NoneOf)
+                {
+                    AddGroupHeader(lines, kind, depth, ref count, ref tooMany);
+                }
+
+                ParseConditionScope(
+                    child,
+                    depth + 1,
+                    localization,
+                    hintKeys,
+                    lines,
+                    ref count,
+                    ref complete,
+                    isNegated ^ (kind is AchievementConditionLineKind.NoneOf),
+                    ref tooMany);
+                index = nextIndex;
+                continue;
+            }
+
+        var end = valueStart;
+        SkipToLineEnd(block, ref end);
+        var rawValue = block[valueStart..end].Trim();
+            if (string.IsNullOrEmpty(rawValue))
+            {
+                index = end;
+                continue;
+            }
+
+            // 只有真正的条件键才尝试映射；包装块内部的 text/tooltip 不当作条件。
+            if (key is not ("text" or "tooltip" or "custom_description" or "custom_tooltip" or "custom_trigger_tooltip" or "exists"))
+            {
+                if (!TryBuildReadableLine(key, rawValue, localization, hintKeys, isNegated,
+                    out var line))
+                {
+                    complete = false;
+                }
+                else if (line.Length > 0)
+                {
+                    AddLeafLine(lines, line, depth, ref count, ref tooMany);
+                }
+            }
+
+            index = end < valueStart ? valueStart : end;
+            SkipToNextLine(block, ref index);
+        }
+    }
+
+    private static AchievementConditionLineKind WrapperKind(string key)
+    {
+        var kind = key.ToLowerInvariant() switch
+        {
+            "or" => AchievementConditionLineKind.AnyOf,
+            "nor" => AchievementConditionLineKind.NoneOf,
+            "not" => AchievementConditionLineKind.NoneOf,
+            "nand" => AchievementConditionLineKind.NoneOf,
+            _ => AchievementConditionLineKind.AllOf,
+        };
+        return kind;
+    }
+
+    private static void AddGroupHeader(
+        List<AchievementConditionLine> lines,
+        AchievementConditionLineKind kind,
+        int depth,
+        ref int count,
+        ref bool tooMany)
+    {
+        if (tooMany)
+        {
+            return;
+        }
+
+        if (count >= MaxReadableConditions)
+        {
+            tooMany = true;
+            return;
+        }
+
+        lines.Add(new AchievementConditionLine(string.Empty, Math.Min(depth, MaxReadableDepth), kind));
+        count++;
+    }
+
+    private static void AddLeafLine(
+        List<AchievementConditionLine> lines,
+        string text,
+        int depth,
+        ref int count,
+        ref bool tooMany)
+    {
+        if (tooMany)
+        {
+            return;
+        }
+
+        if (count >= MaxReadableConditions)
+        {
+            tooMany = true;
+            return;
+        }
+
+        lines.Add(new AchievementConditionLine(text, Math.Min(depth, MaxReadableDepth)));
+        count++;
+    }
+
+    /// <summary>
+    /// 只把已被游戏本地化明确映射的条件键翻成句子；映射不到就标记为不完整，绝不拼半截。
+    /// 支持 <c>k = v</c> 与 <c>k &gt;= v</c> 两种叶子写法。
+    /// </summary>
+    private static bool TryBuildReadableLine(
+        string key,
+        string value,
+        IReadOnlyDictionary<string, string> localization,
+        IReadOnlyDictionary<string, TriggerHint> hintKeys,
+        bool negated,
+        out string text)
+    {
+        text = string.Empty;
+        var field = key.Trim();
+        var arg = value.Trim().Trim('"', '\'');
+        if (field.Length == 0 || arg.Length == 0)
+        {
+            return false;
+        }
+
+        var display = string.Empty;
+        if (hintKeys.TryGetValue(field, out var hint) && hint.TryGet(negated, out var target))
+        {
+            display = ResolveConditionSummary(target, arg, localization, hintKeys);
+        }
+
+        if (display.Length == 0)
+        {
+            // 有些条件没有 trigger_localization 条目，但存在确定性的作用域语义。
+            // 有些游戏把条件文案直接放在本地化里（EU4 的 owns / HOI4 的 has_war），
+            // 没有 trigger_localization 的别名层；按 global / first / third 依次尝试键本身。
+            display = ResolveSummaryCore(field, localization, hintKeys, resolveVariables: false);
+            if (display.Length == 0)
+            {
+                display = ResolveSummaryCore(field.ToUpperInvariant(), localization, hintKeys, resolveVariables: false);
+            }
+        }
+
+        if (display.Length == 0)
+        {
+            return false;
+        }
+
+        display = ResolveHintArguments(display, arg, localization);
+        display = ResolveScriptPlaceholders(display, arg, localization);
+        if (!IsDisplayValue(display))
+        {
+            return false;
+        }
+
+        text = display;
+        return true;
+    }
+
+    /// <summary>
+    /// 提示词里的目标占位符（$NUM$ / $FLAG$ / $TARGET_CHARACTER$ 等）优先用叶子值补；
+    /// 无法补的占位符会让整句失去可信度，由调用方退回技术详情。
+    /// </summary>
+    private static string ResolveHintArguments(
+        string text,
+        string rawValue,
+        IReadOnlyDictionary<string, string> localization)
+    {
+        if (text.IndexOf('$') < 0)
+        {
+            return text;
+        }
+
+        var value = rawValue.Trim().Trim('"', '\'');
+        if (value is "yes" or "no" or "1")
+        {
+            value = string.Empty;
+        }
+
+        text = VariableRef().Replace(text, match =>
+        {
+            var token = match.Groups["key"].Value.Trim();
+            if (token.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            if (string.Equals(token, "NUM", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(token, "VALUE", StringComparison.OrdinalIgnoreCase))
+            {
+                return value.Length > 0 ? value : "1";
+            }
+
+            if (string.Equals(token, "COMPARATOR", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+
+            if (token.EndsWith("|V0", StringComparison.OrdinalIgnoreCase)
+                || token.EndsWith("|V", StringComparison.OrdinalIgnoreCase))
+            {
+                token = token[..token.LastIndexOf('|')];
+                if (string.Equals(token, "NUM", StringComparison.OrdinalIgnoreCase))
+                {
+                    return value;
+                }
+            }
+
+            if (string.Equals(token, "FLAG", StringComparison.OrdinalIgnoreCase))
+            {
+                return HumanizeKey(value);
+            }
+
+            if (localization.TryGetValue(token, out var direct) && IsDisplayValue(direct))
+            {
+                return direct;
+            }
+
+            // 概念名 / 目标名只能来自游戏自己的本地化；查不到就剥掉占位符，
+            // 由外层检查句子里是否还留着内部键，绝不把内部键拼成假句子。
+            return string.Empty;
+        });
+
+        return CollapseSpaces(text);
+    }
+
+    private static string HumanizeKey(string value)
+    {
+        var cleaned = value.Trim().Trim('"', '\'').Trim();
+        if (cleaned.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var separator = cleaned.IndexOfAny([':', '.']);
+        if (separator >= 0)
+        {
+            cleaned = cleaned[(separator + 1)..];
+        }
+
+        cleaned = cleaned.Replace('_', ' ').Trim();
+        return cleaned.Length == 0 ? string.Empty : char.ToUpperInvariant(cleaned[0]) + cleaned[1..];
+    }
+
+    /// <summary>
+    /// 把 <c>exists = root.faith.religious_head</c> 这类作用域路径翻成明确的稳定名词。
+    /// 只翻译固定语义段，不去猜实体名；查不到语义段就返回 false，退回技术详情。
+    /// </summary>
+    private static bool TryDescribeScope(
+        string value,
+        IReadOnlyDictionary<string, string> localization,
+        out string text)
+    {
+        text = string.Empty;
+        if (value.Length == 0)
+        {
+            return false;
+        }
+
+        var parts = value.Trim().Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var nouns = new List<string>();
+        foreach (var part in parts)
+        {
+            if (part is "root" or "this" or "prev")
+            {
+                continue;
+            }
+
+            var noun = part switch
+            {
+                "faith" => ResolveConcept("faith", localization),
+                "religious_head" => ResolveConcept("religious_head", localization)
+                    ?? ResolveConcept("head_of_faith", localization),
+                "capital_province" => ResolveConcept("capital_province", localization),
+                "primary_title" => ResolveConcept("primary_title", localization),
+                "top_liege" => ResolveConcept("top_liege", localization),
+                "liege" => ResolveConcept("liege", localization),
+                "dynasty" => ResolveConcept("dynasty", localization),
+                "culture" => ResolveConcept("culture", localization),
+                "government" => ResolveConcept("government", localization),
+                _ => null,
+            };
+            if (noun is null)
+            {
+                return false;
+            }
+
+            nouns.Add(noun);
+        }
+
+        if (nouns.Count == 0)
+        {
+            return false;
+        }
+
+        // 只保留最具体的一个名词：「信仰的信仰领袖」这种重复链会被压成「信仰领袖」。
+        // 多条路径压成「信仰领袖」这种稳定名词；单段路径也用概念名，避免「信仰」泛化。
+        text = nouns.Count >= 2 ? nouns[^1] : nouns[0];
+        return true;
+    }
+
+    private static string? ResolveConcept(string key, IReadOnlyDictionary<string, string> localization)
+    {
+        if (localization.TryGetValue("game_concept_" + key, out var prefixed) && IsDisplayValue(prefixed))
+        {
+            return prefixed;
+        }
+
+        if (localization.TryGetValue(key, out var direct) && IsDisplayValue(direct))
+        {
+            return direct;
+        }
+
+        return null;
+    }
+
+    /// <summary>把提示词里残留的脚本路径（例如 <c>$root.faith.religious_head$</c>）压成稳定名词。</summary>
+    private static string ResolveScriptPlaceholders(
+        string text,
+        string value,
+        IReadOnlyDictionary<string, string> localization)
+    {
+        if (text.IndexOf('$') < 0)
+        {
+            return text;
+        }
+
+        return VariableRef().Replace(text, match =>
+        {
+            var token = match.Groups["key"].Value.Trim();
+            if (token.StartsWith("root.", StringComparison.OrdinalIgnoreCase)
+                || token.StartsWith("this.", StringComparison.OrdinalIgnoreCase)
+                || token.Contains('.', StringComparison.Ordinal))
+            {
+                return TryDescribeScope(token, localization, out var described)
+                    ? described
+                    : string.Empty;
+            }
+
+            return string.Empty;
+        });
     }
 
     private static string FindFieldText(string block, string field, out bool complete)
@@ -710,7 +1203,14 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
     private static string ResolveSummary(
         string key,
         IReadOnlyDictionary<string, string> localization,
-        IReadOnlyDictionary<string, string> hintKeys)
+        IReadOnlyDictionary<string, TriggerHint> hintKeys) =>
+        ResolveSummaryCore(key, localization, hintKeys, resolveVariables: true);
+
+    private static string ResolveSummaryCore(
+        string key,
+        IReadOnlyDictionary<string, string> localization,
+        IReadOnlyDictionary<string, TriggerHint> hintKeys,
+        bool resolveVariables)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var current = key;
@@ -723,7 +1223,7 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
 
             if (!localization.TryGetValue(current, out var value) || string.IsNullOrWhiteSpace(value))
             {
-                if (!hintKeys.TryGetValue(current, out var mapped) || string.IsNullOrWhiteSpace(mapped))
+                if (!hintKeys.TryGetValue(current, out var hint) || !hint.TryGetGlobal(out var mapped))
                 {
                     return string.Empty;
                 }
@@ -732,7 +1232,9 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
                 continue;
             }
 
-            var cleaned = CleanLocalizationValue(ResolveVariables(value, localization), localization);
+            var cleaned = CleanLocalizationValue(
+                resolveVariables ? ResolveVariables(value, localization) : value,
+                localization);
             if (cleaned.Length > 2 && cleaned[0] == '$' && cleaned[^1] == '$')
             {
                 current = cleaned[1..^1].Trim();
@@ -743,6 +1245,67 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
         }
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// 条件句里带实体占位符时，先按脚本值把这些占位符换成稳定名词（target / character / 路径），
+    /// 再走别名和本地化。否则 <c>[TARGET_CHARACTER.GetShortUIName]</c> 会把整句判成不可读。
+    /// </summary>
+    private static string ResolveConditionSummary(
+        string key,
+        string arg,
+        IReadOnlyDictionary<string, string> localization,
+        IReadOnlyDictionary<string, TriggerHint> hintKeys)
+    {
+        if (localization.TryGetValue(key, out var raw) && !string.IsNullOrWhiteSpace(raw))
+        {
+            var filled = EntityPlaceholders().Replace(raw, match =>
+            {
+                var body = match.Groups["body"].Value;
+                if (body.StartsWith("TARGET_TITLE", StringComparison.OrdinalIgnoreCase))
+                {
+                    return TitleName(arg, localization);
+                }
+
+                if (body.StartsWith("TARGET_", StringComparison.OrdinalIgnoreCase)
+                    || body.StartsWith("CHARACTER.", StringComparison.OrdinalIgnoreCase))
+                {
+                    return TargetScopeText(arg, localization);
+                }
+
+                return match.Value;
+            });
+
+            return CleanLocalizationValue(filled, localization);
+        }
+
+        return ResolveSummaryCore(key, localization, hintKeys, resolveVariables: false);
+    }
+
+    /// <summary>把脚本里的目标作用域换成句子里的名词，例如 <c>root.faith.religious_head</c> → 你的信仰领袖。</summary>
+    private static string TargetScopeText(string arg, IReadOnlyDictionary<string, string> localization)
+    {
+        if (TryDescribeScope(arg, localization, out var normalized))
+        {
+            return "你的" + normalized;
+        }
+
+        return localization.TryGetValue("game_concept_character", out var character) && IsDisplayValue(character)
+            ? character
+            : string.Empty;
+    }
+
+    private static string TitleName(string arg, IReadOnlyDictionary<string, string> localization)
+    {
+        var title = arg;
+        if (title.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
+        {
+            title = title["title:".Length..];
+        }
+
+        return localization.TryGetValue(title, out var name) && IsDisplayValue(name)
+            ? name
+            : string.Empty;
     }
 
     private static string CleanLocalizationValue(string value, IReadOnlyDictionary<string, string> localization)
@@ -891,6 +1454,46 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
         index++;
     }
 
+    /// <summary>提示词里的实体脚本占位符：<c>[TARGET_CHARACTER.GetShortUIName]</c> 这类。</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[(?<body>[A-Za-z_][A-Za-z0-9_.\x27() ]*)\]")]
+    private static partial System.Text.RegularExpressions.Regex EntityPlaceholders();
+
+    /// <summary>提示词键的映射。global 用于条件描述，first 用于玩家视角的完整句子。</summary>
+    private sealed record TriggerHint(
+        string Global,
+        string First,
+        string Third,
+        string GlobalNot,
+        string FirstNot,
+        string ThirdNot)
+    {
+        public bool HasAny => Global.Length > 0 || First.Length > 0 || Third.Length > 0
+            || GlobalNot.Length > 0 || FirstNot.Length > 0 || ThirdNot.Length > 0;
+
+        /// <summary>按「是否被 NOT 包裹」选择最合适的提示键。</summary>
+        public bool TryGet(bool negated, out string key)
+        {
+            key = negated ? (GlobalNot.Length > 0 ? GlobalNot : FirstNot) : Global;
+            return key.Length > 0;
+        }
+
+        public bool TryGetGlobal(out string key)
+        {
+            key = Global;
+            return key.Length > 0;
+        }
+
+        public static TriggerHint FromBlock(string block)
+        {
+            return new TriggerHint(
+                ReadFieldValue(block, "global"),
+                ReadFieldValue(block, "first"),
+                ReadFieldValue(block, "third"),
+                ReadFieldValue(block, "global_not"),
+                ReadFieldValue(block, "first_not"),
+                ReadFieldValue(block, "third_not"));
+        }
+    }
 
     private static string Truncate(string script)
     {
@@ -1000,5 +1603,20 @@ public sealed partial class AchievementConditionReader(IFileSystem fileSystem)
 
             index++;
         }
+    }
+
+    /// <summary>
+    /// 把安装目录里的绝对路径变成相对安装根的路径，界面不再暴露 <c>E:\</c> 这类本机路径。
+    /// </summary>
+    private static string RelativeSource(string installRoot, string path)
+    {
+        var normalizedRoot = installRoot.TrimEnd('\\', '/');
+        if (path.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var relative = path[normalizedRoot.Length..].TrimStart('\\', '/');
+            return relative.Length > 0 ? relative.Replace('\\', '/') : path;
+        }
+
+        return path.Replace('\\', '/');
     }
 }

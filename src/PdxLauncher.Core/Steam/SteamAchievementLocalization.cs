@@ -265,6 +265,85 @@ public static partial class SteamAchievementLocalization
         return result;
     }
 
+    /// <summary>
+    /// 读触发器提示的<b>原始句式</b>（保留 <c>[TARGET_CHARACTER…]</c> 占位）。
+    /// 展示字典只保留清洗后的文本；条件读取器要按脚本值补目标名词，必须看到占位符本身。
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> LoadConditionHints(
+        IFileSystem fileSystem,
+        string installRoot,
+        string language,
+        IAppLogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(installRoot))
+        {
+            return result;
+        }
+
+        var normalized = NormalizeGameLanguage(language);
+        if (normalized.Length == 0)
+        {
+            normalized = EnglishLanguage;
+        }
+
+        foreach (var relative in new[] { "localization", "game/localization" })
+        {
+            var directory = Path.Combine(
+                installRoot,
+                relative.Replace('/', Path.DirectorySeparatorChar));
+            if (!fileSystem.DirectoryExists(directory))
+            {
+                continue;
+            }
+
+            IEnumerable<string> files;
+            try
+            {
+                files = fileSystem.EnumerateFiles(
+                    directory,
+                    DlcLocalization.PatternForLanguage(normalized),
+                    recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                var normalizedPath = file.Replace('\\', '/');
+                if (!normalizedPath.Contains("/" + normalized + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // 条件句还需要两类“名词”：
+                // - triggers/*.yml：HAS_A_STRONG_HOOK_ON_CHARACTER 这类触发器提示；
+                // - *concept*.yml / *title*.yml：目标与概念名（信仰领袖、强牵制、匈牙利）。
+                if (!normalizedPath.Contains("/triggers/", StringComparison.OrdinalIgnoreCase)
+                    && !normalizedPath.Contains("concept", StringComparison.OrdinalIgnoreCase)
+                    && !normalizedPath.Contains("title", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    DlcLocalization.ParseRawInto(fileSystem.ReadAllText(file), result);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+                {
+                    logger?.Warn("读取条件本地化失败，已跳过：" + file + "：" + e.Message);
+                    // 单个本地化文件坏掉不影响其它提示键；条件读取器查不到时会降级为技术详情。
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>按 API 名取成就名；找不到返回 <c>null</c>（记得再回退 Steam 显示名）。</summary>
     public static string? Name(IReadOnlyDictionary<string, string>? localization, string? apiName)
         => Lookup(localization, NameKeyPrefix, apiName);
@@ -631,7 +710,10 @@ public static partial class SteamAchievementLocalization
             || name.Contains("interaction", StringComparison.OrdinalIgnoreCase)
             || name.Contains("opinion", StringComparison.OrdinalIgnoreCase)
             || name.Contains("government", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("concept", StringComparison.OrdinalIgnoreCase);
+            || name.Contains("concept", StringComparison.OrdinalIgnoreCase)
+            // 条件提示词（HAS_A_STRONG_HOOK_ON_CHARACTER 等）在 localization/<lang>/triggers/ 下；
+            // 不补这一类，成就脚本能命中提示键、却查不到提示文案，详情栏只能退回「仅脚本」。
+            || name.Contains("trigger", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

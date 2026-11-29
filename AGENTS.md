@@ -87,6 +87,7 @@
 | 目的 | 命令 | 说明 |
 | --- | --- | --- |
 | 验收 | `dev.cmd build` | 结束旧实例 → Release 构建（`-m:1`）→ 自检，不启动 |
+| 性能 | `dev.cmd perf` | 运行交互性能基准（切页/滚动），自动采集 ETW 帧耗时与热点 |
 | 跑起来 | `dev.cmd` | 结束旧实例 → 构建 + 自检 → 启动，并确认进程存活 |
 | 看实时日志 | `dev.cmd logs` | 同 `dev.cmd`，启动后在本终端跟随 `data\logs\pdxnext.log`；Ctrl+C 只停跟随，程序继续跑 |
 | 免编译跑 | `dev.cmd nobuild` | 不构建，直接结束旧实例并启动已有产物；加 `logs` 也跟随日志 |
@@ -118,10 +119,14 @@
 5. 不提交 `bin/`、`obj/`、`.scratch/`、`data/`。
 6. 文案改动两种语言的 `.resw` 必须同时补齐（编译期生成器校验键集与占位符）。
 7. 不 `git push`、不 force push、不改写已推送历史（除非用户明确要求）。
+8. **交互性能红线（Frame Budget）**：
+   - 虚拟化长列表（ListView/GridView）的 `DataTemplate` 内禁止嵌套重量级复合控件（如 `NumberBox`、未虚拟化的嵌套列表等），一律使用轻量原生控件（如 `Button`+`TextBlock`、按需激活的轻量 `TextBox`）或采用分相渲染加载（`ContainerContentChanging` Phase 0/1）。
+   - 任何触碰 UI 页面、控件模板、渲染逻辑或高频数据流绑定的改动，一级导航单帧耗时预算严守 ≤ 500 ms（核心页目标 ≤ 200 ms），长列表滚动帧时间 p95 严守 ≤ 33 ms，`GenerateItems` 单次耗时 ≤ 150 ms。
 
 ## 5. 交付格式
 
 每轮结束给四行：**做了什么 / 证据（`dev.cmd build` 输出 + 实测）/ 没做什么及原因 / 下一步建议**。
+**若改动涉及 UI 页面、控件模板、导航路由或高频数据绑定**，证据中**必须附带性能实测数据表**（使用 `dev.cmd perf` 或 `scripts/measure-interaction.ps1` 跑出的改前 vs 改后对照，包含 Max Frame、p95、GenerateItems 等指标），严禁仅以「界面正常打开」作为通过证据。
 
 ## 6. 深入
 

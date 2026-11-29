@@ -16,7 +16,6 @@ public static class McpPageSnapshotSourceChecks
         var settings = new AppSettings
         {
             McpEnabled = true,
-            McpDraftWriteEnabled = true,
             TranslateApiKey = "secret",
             ProxyUrl = "http://secret",
             UiLanguage = "zh-CN",
@@ -28,7 +27,8 @@ public static class McpPageSnapshotSourceChecks
         ChecksContext.Check("设置快照包含 UI 语言", keys.Contains(nameof(AppSettings.UiLanguage)));
         ChecksContext.Check("设置快照包含置顶", keys.Contains(nameof(AppSettings.AlwaysOnTop)));
         ChecksContext.Check("设置快照排除 MCP 开关", !keys.Contains(nameof(AppSettings.McpEnabled)));
-        ChecksContext.Check("设置快照排除 MCP 写入开关", !keys.Contains(nameof(AppSettings.McpDraftWriteEnabled)));
+        // 旧设置字段已废弃，不能用 nameof 引用；仍按历史键名断言快照不会泄露它。
+        ChecksContext.Check("设置快照排除 MCP 写入开关", !keys.Contains("McpDraftWriteEnabled", StringComparer.Ordinal));
         ChecksContext.Check("设置快照排除翻译密钥", !keys.Contains(nameof(AppSettings.TranslateApiKey)));
         ChecksContext.Check("设置快照排除代理地址", !keys.Contains(nameof(AppSettings.ProxyUrl)));
         ChecksContext.Check("设置快照值不含密钥正文", !snapshot.Rows.Any(row => row.ExpectedHash.Contains("secret", StringComparison.OrdinalIgnoreCase))

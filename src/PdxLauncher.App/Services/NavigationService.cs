@@ -3,6 +3,7 @@ namespace PdxLauncher.App.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using PdxLauncher.Core.Abstractions;
+using System.Globalization;
 
 /// <summary>
 /// 页面导航。NavigationView 的 Tag 是字符串，这里把 Tag 映射成页面类型再交给 Frame。
@@ -57,6 +58,9 @@ public sealed class NavigationService
     /// <summary>设置页的导航 Tag。</summary>
     public const string SettingsTag = "settings";
 
+    /// <summary>「MCP 访问密钥」子页的导航 Tag（不是左栏菜单项）。</summary>
+    public const string McpKeyEditorTag = "mcpkeyeditor";
+
     /// <summary>「性能与日志」页的导航 Tag。</summary>
     public const string DiagnosticsTag = "diagnostics";
 
@@ -80,6 +84,7 @@ public sealed class NavigationService
         [AchievementsTag] = "PdxLauncher.App.Views.AchievementsPage",
         [AccountTag] = "PdxLauncher.App.Views.AccountPage",
         [SettingsTag] = "PdxLauncher.App.Views.SettingsPage",
+        [McpKeyEditorTag] = "PdxLauncher.App.Views.McpKeyEditorPage",
         [DiagnosticsTag] = "PdxLauncher.App.Views.DiagnosticsPage",
         [CrashAnalysisTag] = "PdxLauncher.App.Views.CrashAnalysisPage",
     };
@@ -138,10 +143,41 @@ public sealed class NavigationService
     /// </summary>
     /// <param name="tag">目标页的导航 Tag。</param>
     /// <param name="parameter">传给页面 <c>OnNavigatedTo</c> 的参数；普通页面不传。</param>
-    public bool Navigate(string? tag, object? parameter = null) =>
-        NavigateCore(tag, parameter, attempt: 0);
+    /// <param name="isTopLevel">
+    /// 是否侧栏一级导航（游戏库 / 主页 / 播放集 / Mod 库 / 工坊 / DLC / 存档 / 成就 / 账号 / 设置 …）。
+    /// 为 true 且本请求确实完成导航时清空 <see cref="Microsoft.UI.Xaml.Controls.Frame.BackStack"/>：
+    /// 全仓没有任何 <c>Frame.GoBack</c>，回退栈只会累积页面实例。
+    /// 子页（工坊详情 / 添加模组 / 备份 / MCP 密钥）必须传 false，保持原行为。
+    /// </param>
+    public bool Navigate(string? tag, object? parameter = null, bool isTopLevel = false) =>
+        NavigateCore(tag, parameter, attempt: 0, isTopLevel);
 
-    private bool NavigateCore(string? tag, object? parameter, int attempt)
+    /// <summary>侧栏一级导航固定的 Tag 集合；子页不在其中。用集合而不是「Tag 前缀」判断，避免字符串约定漂移。</summary>
+    private static readonly HashSet<string> TopLevelTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        LibraryTag,
+        HomeTag,
+        PlaySetsTag,
+        ModLibraryTag,
+        ModStudioTag,
+        WorkshopTag,
+        DlcTag,
+        SavesTag,
+        AchievementsTag,
+        AccountTag,
+        SettingsTag,
+        DiagnosticsTag,
+        CrashAnalysisTag,
+    };
+
+    /// <summary>
+    /// 侧栏一级导航的判定：调用方显式传 <c>isTopLevel</c>，或 Tag 属于上面那份集合。
+    /// Mod 编辑页（<see cref="ModEditorTag"/>）刻意不在集合里：它是从 Mod 创建页进入的编辑子页。
+    /// </summary>
+    public static bool IsTopLevelTag(string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && TopLevelTags.Contains(tag);
+
+    private bool NavigateCore(string? tag, object? parameter, int attempt, bool isTopLevel)
     {
         if (Frame is null)
         {
@@ -149,11 +185,18 @@ public sealed class NavigationService
             return false;
         }
 
+        var topLevel = isTopLevel || IsTopLevelTag(tag);
         var version = unchecked(++_requestVersion);
 
         if (parameter is null && string.Equals(CurrentTag, tag, StringComparison.OrdinalIgnoreCase))
         {
             // 用户点回当前页：也算一次「最新动作」，让挂起的旧重试失效，别再抢回别的页面。
+            // 同页短路也要清一次回退栈：上一次从子页返回时留下的记录不能继续堆着。
+            if (topLevel)
+            {
+                ClearBackStackForTopLevel();
+            }
+
             return true;
         }
 
@@ -168,7 +211,7 @@ public sealed class NavigationService
         // Navigate。重入时不硬闯，只记下最新目标，等外层这一趟结束再跑。
         if (_navigating)
         {
-            _pending = new PendingNavigation(tag, parameter, version, attempt);
+            _pending = new PendingNavigation(tag, parameter, version, attempt, topLevel);
             return true;
         }
 
@@ -179,6 +222,11 @@ public sealed class NavigationService
             if (navigated)
             {
                 CurrentTag = tag;
+                if (topLevel)
+                {
+                    ClearBackStackForTopLevel();
+                }
+
                 return true;
             }
 
@@ -190,7 +238,7 @@ public sealed class NavigationService
             }
 
             _logger.Warn("导航失败：Frame.Navigate 返回 false (" + tag + ")，安排下一帧重试");
-            return ScheduleRetry(tag, parameter, version, attempt + 1);
+            return ScheduleRetry(tag, parameter, version, attempt + 1, topLevel);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or TypeLoadException)
         {
@@ -204,12 +252,28 @@ public sealed class NavigationService
         }
     }
 
+    /// <summary>
+    /// 一级导航完成后清空回退栈。只清栈、不动当前页；NavigationCacheMode 仍由各页面自己决定。
+    /// 失败吞掉：清栈失败不能让一次已经成功的导航变成失败。
+    /// </summary>
+    private void ClearBackStackForTopLevel()
+    {
+        try
+        {
+            Frame?.BackStack.Clear();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("导航后清空回退栈失败：" + ex.Message);
+        }
+    }
+
     /// <summary>重试排队：只排一次；真正执行时如果用户又点了别的页面，就放弃这次旧目标。</summary>
-    private bool ScheduleRetry(string? tag, object? parameter, int version, int attempt)
+    private bool ScheduleRetry(string? tag, object? parameter, int version, int attempt, bool isTopLevel)
     {
         if (_retryScheduled)
         {
-            _pending = new PendingNavigation(tag, parameter, version, attempt);
+            _pending = new PendingNavigation(tag, parameter, version, attempt, isTopLevel);
             return true;
         }
 
@@ -230,7 +294,7 @@ public sealed class NavigationService
                 _pending = null;
                 if (pending.Version == _requestVersion)
                 {
-                    NavigateCore(pending.Tag, pending.Parameter, pending.Attempt);
+                    NavigateCore(pending.Tag, pending.Parameter, pending.Attempt, pending.IsTopLevel);
                 }
 
                 return;
@@ -241,7 +305,7 @@ public sealed class NavigationService
                 return;
             }
 
-            NavigateCore(tag, parameter, attempt);
+            NavigateCore(tag, parameter, attempt, isTopLevel);
         });
 
         if (!queued)
@@ -283,16 +347,21 @@ public sealed class NavigationService
 
         if (!dispatcher.TryEnqueue(
                 DispatcherQueuePriority.Low,
-                () => NavigateCore(pending.Tag, pending.Parameter, pending.Attempt)))
+                () => NavigateCore(pending.Tag, pending.Parameter, pending.Attempt, pending.IsTopLevel)))
         {
             _logger.Warn("导航失败：无法派发排队中的导航 (" + pending.Tag + ")");
         }
     }
 
-    private readonly record struct PendingNavigation(string? Tag, object? Parameter, int Version, int Attempt);
+    private readonly record struct PendingNavigation(
+        string? Tag,
+        object? Parameter,
+        int Version,
+        int Attempt,
+        bool IsTopLevel);
 
     /// <summary>回到游戏库页。</summary>
-    public bool GoBackToLibrary() => Navigate(LibraryTag);
+    public bool GoBackToLibrary() => Navigate(LibraryTag, isTopLevel: true);
 
     /// <summary>页面类型 → 导航 Tag；用于 Frame.Navigated 之后同步左侧选中项。</summary>
     public static string? TagForPageType(Type? pageType)

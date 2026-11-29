@@ -71,6 +71,8 @@
 
 ## 4. 并发与隔离
 
+- **子 agent / subagent 派发硬规程**：始终使用 `pwsh -File scripts/session.ps1 open <slug> -Worktree` 在仓库根目录下的 `.agents\worktrees\<slug>` 创建独立工作树。切勿使用环境工具默认的 detached worktree（会脱离仓库上下文并无法被 `session.ps1` 感知与合回）。
+
 - **只读任务**（调研、定位、日志分析、评审）：可并行 ≤4，直接在本次对话的 sess 分支工作树上跑。
 - **写码任务**：默认串行 1 个，在本次对话自己的工作树上做；子 agent 不建分支、不切分支。
 - **并行写（两条以上对话同时写代码）不需要互相等待**：每条对话各自
@@ -136,6 +138,8 @@
 
 ## 5. 每个任务的固定检查
 
+### 5.1 编译与自检断言
+
 ```bat
 dotnet build "PdxLauncher.sln" -c Release -m:1
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
@@ -146,8 +150,21 @@ dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 - 判定通过：构建 0 警告 0 错误，且输出 `失败: 0`。
 - 上面两条命令等价于 `dev.cmd build`：它先结束旧实例，再跑这两条，末尾输出 `DEV_RESULT=` 与退出码，适合自动化验收。
 - 纯文档改动不需要构建。
-- UI 改动要在真机/UIA 上看一眼，并把实测结论（窗口尺寸、DIP 数值、日志行）写进汇报：
-  「编译过了」不等于「界面对了」。
+
+### 5.2 交互性能检查（改动涉及 Views / Controls / Templates 时强制）
+
+```bat
+cmd /c dev.cmd perf
+:: 或针对长列表滚动进行专项测量：
+pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
+```
+
+判定通过（标准指标详见 `docs/PERF-BASELINE.md`）：
+1. 一级导航切页最大帧 ≤ 500 ms（核心页目标 ≤ 200 ms）；
+2. 列表滚动帧时间 p95 ≤ 33.3 ms（保持 30fps 以上流畅体感）；
+3. 单次 `GenerateItems` 容器实化耗时 ≤ 150 ms；
+4. 不存在非预期的 GC 密集尖峰暂停（单个 GC 阻塞 ≤ 20 ms）；
+5. 汇报证据必须包含改前基线 vs 改后实测对比表，「功能对了」不等于「性能达标」。
 
 ## 6. 验收清单（验收 subagent 逐条回答）
 
@@ -159,6 +176,7 @@ dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 6. 提交里有没有带 `bin/`、`obj/`、`.scratch/`、`data/`？
 7. 有没有偷偷改 `version.props` / `CHANGELOG.md` / `docs/HANDOFF.md`？
 8. 本次 `close` 的目标是不是当前活跃版本分支（而不是已冻结/未登记分支）？
+9. 涉及 UI 渲染、列表模板或数据流绑定的改动，是否附带了 `dev.cmd perf` / `scripts/measure-interaction.ps1` 的改前 vs 改后对比数据？是否有超出帧预算的严重长帧（>100ms）？
 
 任何一条不过就退回重做，不允许「先合再修」。
 

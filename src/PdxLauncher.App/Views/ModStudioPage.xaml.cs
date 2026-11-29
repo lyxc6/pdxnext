@@ -495,7 +495,13 @@ public sealed partial class ModStudioPage : Page
             return;
         }
 
-        if (!ShellLauncher.TryStart("explorer.exe", "\"" + dir + "\"", "ModStudioPage"))
+        if (!AppServices.FileSystem.DirectoryExists(dir!))
+        {
+            _viewModel.SetStatus(L.T(Keys.ModlibStatusCannotOpen, dir!));
+            return;
+        }
+
+        if (!ShellLauncher.TryOpenFolder(dir, "ModStudioPage"))
         {
             _viewModel.SetStatus(L.T(Keys.ModlibStatusCannotOpen, dir));
         }

@@ -79,6 +79,21 @@ public static class ModStudioPaneChecks
             "Mod 创建页: 编辑框只提交 ModDescriptorEdit",
             editDialog.Contains("new ModDescriptorEdit(", StringComparison.Ordinal));
 
+        // ---- 6. 打开文件夹：直接启动目录并验证存在，不再把路径塞进 explorer.exe 参数 ----
+        var shellLauncher = Read(root, "src", "PdxLauncher.App", "Services", "ShellLauncher.cs");
+        ChecksContext.Check(
+            "打开文件夹: ShellLauncher 提供 TryOpenFolder",
+            shellLauncher.Contains("public static bool TryOpenFolder(string? path", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "打开文件夹: Mod 创建页走 TryOpenFolder",
+            codeBehind.Contains("ShellLauncher.TryOpenFolder(dir", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "打开文件夹: Mod 创建页不再拼 explorer.exe 参数",
+            !codeBehind.Contains("explorer.exe", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "打开文件夹: 点击前检查目录是否存在",
+            codeBehind.Contains("AppServices.FileSystem.DirectoryExists(dir", StringComparison.Ordinal));
+
         return ChecksContext.Failures == before ? 0 : 1;
     }
 

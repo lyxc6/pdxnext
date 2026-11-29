@@ -50,6 +50,7 @@ public static class AchievementsPageChecks
             CheckHiddenPresentation();
             CheckSchema();
             CheckUiContract(root);
+            CheckIncrementalRealization(root);
         }
         finally
         {
@@ -293,6 +294,11 @@ public static class AchievementsPageChecks
         ChecksContext.Check(
             "成就条件: 近似名不能映射",
             !reader.Read(eu4, "ACH_EU", strings).HasData);
+        ChecksContext.Check(
+            "成就条件: 来源改为相对路径",
+            !fromField.SourceFile.Contains(":\\", StringComparison.Ordinal)
+            && fromField.SourceFile.Contains("game/common/achievements", StringComparison.OrdinalIgnoreCase),
+            fromField.SourceFile);
 
         var hoi4 = Path.Combine(root, "hoi4");
         Write(Path.Combine(hoi4, "game", "main_menu", "common", "achievements", "achievements.txt"),
@@ -369,10 +375,18 @@ public static class AchievementsPageChecks
             info.UnlockScript.Length > AchievementConditionReader.MaxScriptLength
                 && info.UnlockScript.EndsWith("[truncated]", StringComparison.Ordinal),
             info.UnlockScript.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        ChecksContext.Check(
+            "成就条件: 超长脚本不阻断详情栏",
+            info.Status is AchievementConditionStatus.Readable or AchievementConditionStatus.ScriptOnly,
+            info.Status.ToString());
     }
 
     private static void CheckHiddenPresentation()
     {
+        var lines = new List<AchievementConditionLine>
+        {
+            new("拥有强牵制"),
+        };
         var hidden = new AchievementEntry(
             "HIDDEN_ACH",
             "隐藏成就",
@@ -382,25 +396,85 @@ public static class AchievementsPageChecks
             UnlockTimeUtc: null,
             GlobalPercent: null,
             IconUrl: null,
-            new AchievementConditionInfo("条件提示", "has_flag = yes", "ironman = yes", "C:\\game\\achievements.txt", true));
-        var row = new AchievementRowViewModel(hidden);
+            new AchievementConditionInfo(
+                "条件提示",
+                lines,
+                [new("铁人模式")],
+                "has_flag = yes",
+                "ironman = yes",
+                "game/common/achievements/achievements.txt",
+                true,
+                AchievementConditionStatus.Readable));
+        AchievementRowViewModel? opened = null;
+        var row = new AchievementRowViewModel(hidden, openDetails: r => opened = r);
         ChecksContext.Check("成就条件: 隐藏成就也带条件数据", row.HasConditionData);
-        row.ToggleConditionCommand.Execute(null);
-        ChecksContext.Check("成就条件: 点击后展开详情", row.IsExpanded && row.ShowConditionDetails);
+        row.OpenConditionCommand.Execute(null);
+        ChecksContext.Check("成就条件: 点击后打开详情", ReferenceEquals(opened, row));
         ChecksContext.Equal("成就条件: 官方提示显示", "条件提示", row.ConditionSummary);
+        ChecksContext.Check("成就条件: 可读条件行存在", row.Condition.Requirements.Count == 1);
         ChecksContext.Check("成就条件: 解锁判定显示", row.ConditionUnlockText.Contains("has_flag", StringComparison.Ordinal));
         ChecksContext.Check("成就条件: 前置限制显示", row.ConditionPossibleText.Contains("ironman", StringComparison.Ordinal));
         ChecksContext.Check("成就条件: 来源显示", row.ConditionSourceText.Length > 0);
-        row.ToggleConditionCommand.Execute(null);
-        ChecksContext.Check("成就条件: 再次点击收起", !row.IsExpanded && !row.ShowConditionDetails);
+        ChecksContext.Check("成就条件: 来源不再暴露盘符", row.ConditionSourceText == "game/common/achievements/achievements.txt");
 
         var noData = new AchievementRowViewModel(new AchievementEntry("NO_DATA", "无数据", "说明", false, false, null, null, null));
-        ChecksContext.Check("成就条件: 无数据时不可展开详情", !noData.HasConditionData && !noData.ShowConditionDetails);
+        ChecksContext.Check("成就条件: 无数据时仍可打开详情说明原因", noData.HasConditionEntry && !noData.HasConditionData);
     }
 
     private static void CheckSchema()
     {
-        ChecksContext.Equal("成就条件: 快照缓存版本已升级", 2, AchievementSnapshotCache.SchemaVersion);
+        ChecksContext.Equal("成就条件: 快照缓存版本已升级", 3, AchievementSnapshotCache.SchemaVersion);
+    }
+
+    /// <summary>
+    /// 成就列表的增量实化（P2）：ListView 必须挂 <c>ContainerContentChanging</c>，
+    /// 行模板必须把图标源 / 说明 / 状态 / 条件区标成 <c>x:Phase="1"</c>，
+    /// 处理器必须在 Phase 0 注册下一相回调 —— 三者缺一，退化成一次性全量实化，
+    /// 进页与滚动的长帧就回来了。断言能真失败：删掉任一标记或改回全量绑定时都会红。
+    /// </summary>
+    private static void CheckIncrementalRealization(string root)
+    {
+        var app = Path.Combine(root, "src", "PdxLauncher.App");
+        var xaml = File.ReadAllText(Path.Combine(app, "Views", "AchievementsPage.xaml"));
+        var code = File.ReadAllText(Path.Combine(app, "Views", "AchievementsPage.xaml.cs"));
+
+        ChecksContext.Check(
+            "成就页: ListView 挂了 ContainerContentChanging",
+            xaml.Contains("ContainerContentChanging=\"OnAchievementContainerContentChanging\"", StringComparison.Ordinal));
+
+        // 模板切到 ItemTemplate 之后、结束标签之前的那一段。
+        var templateStart = xaml.IndexOf("<ListView.ItemTemplate>", StringComparison.Ordinal);
+        var templateEnd = xaml.IndexOf("</ListView.ItemTemplate>", StringComparison.Ordinal);
+        var template = templateStart >= 0 && templateEnd > templateStart
+            ? xaml[templateStart..templateEnd]
+            : string.Empty;
+        ChecksContext.Check("成就页: 找到成就行模板", template.Length > 0);
+
+        foreach (var (needle, label) in new[]
+                 {
+                     ("Source=\"{x:Bind svc:XamlImage.FromPath(IconUrl, 48), Mode=OneTime}\"", "图标源"),
+                     ("Text=\"{x:Bind DescriptionText, Mode=OneWay}\"", "说明文本"),
+                     ("Text=\"{x:Bind StatusText, Mode=OneWay}\"", "状态文本"),
+                     ("Command=\"{x:Bind OpenConditionCommand, Mode=OneTime}\"", "条件入口按钮"),
+                 })
+        {
+            var at = template.IndexOf(needle, StringComparison.Ordinal);
+            ChecksContext.Check("成就页: 行模板含" + label, at >= 0);
+            if (at >= 0)
+            {
+                // x:Phase 与目标属性在同一个元素上：往前找最近的开标签。
+                var open = template.LastIndexOf('<', at);
+                var element = open >= 0 ? template[open..template.IndexOf('>', at)] : string.Empty;
+                ChecksContext.Check("成就页: " + label + " 延到 Phase 1", element.Contains("x:Phase=\"1\"", StringComparison.Ordinal));
+            }
+        }
+
+        ChecksContext.Check(
+            "成就页: Phase 0 注册 Phase 1 回调",
+            code.Contains("args.RegisterUpdateCallback(OnAchievementContainerPhase1)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "成就页: Phase 1 回调带回收队列判断",
+            code.Contains("args.InRecycleQueue", StringComparison.Ordinal));
     }
 
     private static void CheckUiContract(string root)
@@ -409,20 +483,20 @@ public static class AchievementsPageChecks
         var xaml = File.ReadAllText(Path.Combine(app, "Views", "AchievementsPage.xaml"));
         foreach (var token in new[]
                  {
-                     "ToggleConditionCommand",
-                     "ShowConditionDetails",
-                     "ConditionSummary",
-                     "ConditionUnlockText",
-                     "ConditionPossibleText",
-                      "ConditionSourceDisplay",
-                     "ConditionTitle",
+                     "OpenConditionCommand",
+                     "IsConditionPaneOpen",
+                     "ConditionLines",
+                     "RestrictionLines",
+                     "SelectedUnlockScript",
+                     "SelectedPossibleScript",
+                     "ConditionTechnicalDetails",
+                     "ConditionPaneTitle",
                      "ConditionOfficialHint",
                      "ConditionUnlockScript",
                      "ConditionPossibleScript",
-                     "ConditionSource",
                      "ConditionNoData",
-                     "ConditionToggleAutomationId",
-                     "ConditionDetailsAutomationId",
+                     "panelAchievementCondition",
+                     "btnCloseAchievementCondition",
                  })
         {
             ChecksContext.Check("成就条件: XAML 含 " + token, xaml.Contains(token, StringComparison.Ordinal));
@@ -438,8 +512,8 @@ public static class AchievementsPageChecks
                      "AchievementsConditionPossibleScript",
                      "AchievementsConditionSource",
                      "AchievementsConditionNoData",
-                     "AchievementsConditionExpand",
-                     "AchievementsConditionCollapse",
+                     "AchievementsConditionView",
+                     "AchievementsConditionClose",
                  })
         {
             ChecksContext.Check("成就条件: zh-CN 有 " + key, !string.IsNullOrWhiteSpace(I18nResw.Get(zh, key)));

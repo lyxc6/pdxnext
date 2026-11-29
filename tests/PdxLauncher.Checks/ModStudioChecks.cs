@@ -33,6 +33,7 @@ public static class ModStudioChecks
         CheckCreateMetadata(fs);
         CheckCreateRejects(fs);
         CheckLocalInventory(fs);
+        CheckLocalSizeAndPathRecovery(fs);
         CheckPublicationStore(fs, logger);
         CheckPublishProtocol();
         CheckPublishRunnerArguments();
@@ -450,6 +451,68 @@ public static class ModStudioChecks
     // 发布记录
     // ------------------------------------------------------------------
 
+    internal static void RunLocalSizeAndPathRecovery(IFileSystem fs) => CheckLocalSizeAndPathRecovery(fs);
+
+    private static void CheckLocalSizeAndPathRecovery(IFileSystem fs)
+    {
+        Console.WriteLine("[ModStudioChecks] 本地 mod 体积与路径回退");
+        var scratch = Path.Combine(FindChecksWorkspaceRoot(), ".scratch");
+        fs.EnsureDirectory(scratch);
+        var root = Path.Combine(scratch, "modstudio-size-" + Guid.NewGuid().ToString("N"));
+        fs.EnsureDirectory(root);
+        try
+        {
+            var game = CreateGame(fs, root, "ck3", "Crusader Kings III");
+            var modRoot = Path.Combine(game.ModDir, "court_desire");
+            fs.EnsureDirectory(Path.Combine(modRoot, "gfx"));
+            fs.WriteAllTextAtomic(Path.Combine(modRoot, "descriptor.mod"), "name=\"欲望宫廷\"");
+            fs.WriteAllTextAtomic(Path.Combine(modRoot, "gfx", "portrait.txt"), "portrait");
+            fs.WriteAllTextAtomic(Path.Combine(modRoot, "data.txt"), "payload");
+            var descriptorPath = Path.Combine(game.ModDir, "court_desire.mod");
+            fs.WriteAllTextAtomic(
+                descriptorPath,
+                $"name=\"欲望宫廷\"\npath=\"{modRoot.Replace('\\', '/')}\"\n");
+
+            var expected = fs.GetFileSize(Path.Combine(modRoot, "descriptor.mod"))
+                + fs.GetFileSize(Path.Combine(modRoot, "gfx", "portrait.txt"))
+                + fs.GetFileSize(Path.Combine(modRoot, "data.txt"));
+            Equal("目录大小按实际字节相加", (long?)expected, LocalModSize.Measure(fs, modRoot, null));
+            fs.EnsureDirectory(Path.Combine(game.ModDir, "empty"));
+            Equal(
+                "空目录大小为 0",
+                0L,
+                LocalModSize.Measure(fs, fs.Combine(game.ModDir, "empty"), null) ?? -1);
+            ChecksContext.Check(
+                "缺失目录大小未知",
+                LocalModSize.Measure(fs, Path.Combine(game.ModDir, "missing"), null) is null);
+
+            var archivePath = Path.Combine(game.ModDir, "archive.zip");
+            fs.WriteAllTextAtomic(archivePath, "zipbytes");
+            Equal("压缩包用文件长度", 8L, LocalModSize.Measure(fs, null, archivePath));
+
+            var recovered = LocalModPathResolver.Resolve(game, "欲望宫廷", null, fs);
+            Equal("按 .mod 名称恢复目录", fs.GetFullPath(modRoot), recovered);
+            ChecksContext.Check(
+                "路径不在 mod 目录时拒绝",
+                LocalModPathResolver.Resolve(
+                    game,
+                    "evil",
+                    Path.Combine(root, "outside"),
+                    fs) is null);
+
+            var stale = LocalModPathResolver.Resolve(
+                game,
+                "欲望宫廷",
+                fs.Combine(game.ModDir, "deleted"),
+                fs);
+            Equal("过期路径回退到描述符", fs.GetFullPath(modRoot), stale);
+        }
+        finally
+        {
+            PlaysetChecks.TryDelete(fs, root);
+        }
+    }
+
     private static void CheckPublicationStore(IFileSystem fs, IAppLogger logger)
     {
         Console.WriteLine("[ModStudioChecks] 发布记录持久化");
@@ -647,6 +710,22 @@ public static class ModStudioChecks
     private static void Equal<T>(string label, T expected, T actual) => ChecksContext.Equal(label, expected, actual);
 
     private static void EqualBytes(string label, byte[] expected, byte[] actual) => ChecksContext.EqualBytes(label, expected, actual);
+
+    private static string FindChecksWorkspaceRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "tests", "fixtures")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return Directory.GetCurrentDirectory();
+    }
 
     /// <summary>自检用的静默日志。</summary>
     private sealed class NullLogger : IAppLogger

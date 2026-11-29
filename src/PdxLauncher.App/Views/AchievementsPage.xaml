@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="PdxLauncher.App.Views.AchievementsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -149,17 +149,27 @@
             右侧必须给 WinUI 的悬浮滚动条留出固定空白：ListView.Padding 16 + 行内 Padding 16，
             文字右缘到可视区右缘恒为 32px，滚动条出现/消失都不会压住状态文字，也不会让行内容左右跳动。
         -->
-        <ListView Grid.Row="3"
+        <Grid Grid.Row="3" ColumnSpacing="16"
+              Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.ShowAchievementList), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ListView Grid.Column="0"
                   x:Name="AchievementList"
                   ItemsSource="{x:Bind ViewModel.Achievements, Mode=OneWay}"
                   SelectionMode="None"
-                  IsItemClickEnabled="False"
+                  IsItemClickEnabled="True"
+                  ItemClick="OnAchievementClick"
                   Padding="0,0,16,0"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   ScrollViewer.HorizontalScrollMode="Disabled"
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                  KeyDown="OnAchievementListKeyDown"
                   AutomationProperties.AutomationId="listAchievements"
-                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}">
+                  AutomationProperties.Name="{x:Bind L.AchievementsListName, Mode=OneWay}"
+                  ContainerContentChanging="OnAchievementContainerContentChanging">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="Padding" Value="0" />
@@ -170,18 +180,19 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:AchievementRowViewModel">
-                    <Grid Padding="0,8,16,8" RowSpacing="8" ColumnSpacing="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <Grid Padding="0,8,16,8" ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- 图标：没有图标时用占位方块，绝不留空洞 -->
+                        <!--
+                            图标：没有图标时用占位方块，绝不留空洞。
+                            外框留在 Phase 0（固定 48×48，不改变行高），真正的图标源延到 Phase 1：
+                            IconUrl 首次读取才会触发 DDS→PNG 解码，一屏行在同一帧里齐刷刷解码正是
+                            进成就页 / 滚动的长帧来源。
+                        -->
                         <Border Grid.Column="0"
                                 Width="48"
                                 Height="48"
@@ -197,26 +208,31 @@
                                           VerticalAlignment="Center"
                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                           AutomationProperties.AccessibilityView="Raw"
+                                          x:Phase="1"
                                           Visibility="{x:Bind svc:XamlVisibility.FromBoolInverse(HasIcon), Mode=OneWay}" />
                                 <Image Source="{x:Bind svc:XamlImage.FromPath(IconUrl, 48), Mode=OneTime}"
                                        Opacity="{x:Bind IconOpacity, Mode=OneTime}"
                                        Stretch="UniformToFill"
                                        AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasIcon), Mode=OneWay}" />
                             </Grid>
                         </Border>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <!-- 标题留在 Phase 0：它是行高的主要依据，先实化才不会整屏跳动。 -->
                             <TextBlock Text="{x:Bind Name, Mode=OneTime}"
                                        Style="{StaticResource BodyStrongTextBlockStyle}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
                                        TextTrimming="CharacterEllipsis" />
+                            <!-- 说明是两行换行文本，测量最贵，放到 Phase 1。 -->
                             <TextBlock Text="{x:Bind DescriptionText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
+                                       x:Phase="1"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
@@ -227,96 +243,206 @@
                             <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}" />
                             <TextBlock Text="{x:Bind RarityText, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                        HorizontalAlignment="Right"
+                                       x:Phase="1"
                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(HasRarity), Mode=OneWay}" />
+                            <Button HorizontalAlignment="Right"
+                                    Padding="8,4"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Command="{x:Bind OpenConditionCommand, Mode=OneTime}"
+                                    Content="{x:Bind ConditionEntryText, Mode=OneWay}"
+                                    Visibility="{x:Bind svc:XamlVisibility.FromBool(HasConditionEntry), Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind ConditionToggleText, Mode=OneWay}"
+                                    x:Phase="1"
+                                    AutomationProperties.AutomationId="{x:Bind ConditionToggleAutomationId, Mode=OneTime}"
+                                    AutomationProperties.Name="{x:Bind ConditionEntryText, Mode=OneWay}" />
                         </StackPanel>
-
-                        <Button Grid.Column="2"
-                                Grid.Row="0"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Bottom"
-                                Padding="4"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Command="{x:Bind ToggleConditionCommand, Mode=OneTime}"
-                                Content="{x:Bind ConditionToggleText, Mode=OneWay}"
-                                Visibility="{x:Bind svc:XamlVisibility.FromBool(HasConditionData), Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind ConditionToggleText, Mode=OneWay}"
-                                AutomationProperties.AutomationId="{x:Bind ConditionToggleAutomationId, Mode=OneTime}"
-                                AutomationProperties.Name="{x:Bind ConditionToggleText, Mode=OneWay}" />
-
-                        <Border Grid.Column="0" Grid.ColumnSpan="3"
-                                Grid.Row="1"
-                                Padding="12"
-                                CornerRadius="4"
-                                Background="{ThemeResource PdxCardGlassBrush}"
-                                BorderBrush="{ThemeResource PdxCardStrokeBrush}"
-                                BorderThickness="1"
-                                Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowConditionDetails), Mode=OneWay}"
-                                AutomationProperties.AutomationId="{x:Bind ConditionDetailsAutomationId, Mode=OneTime}">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="{x:Bind L.AchievementsConditionTitle, Mode=OneWay}"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="{x:Bind ConditionSummary, Mode=OneWay}"
-                                           Style="{StaticResource BodyTextBlockStyle}"
-                                           TextWrapping="Wrap"
-                                           Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowOfficialHint), Mode=OneWay}"
-                                           AutomationProperties.AutomationId="{x:Bind ConditionSummaryAutomationId, Mode=OneTime}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4"
-                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowOfficialHint), Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind L.AchievementsConditionOfficialHint, Mode=OneWay}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <TextBlock Text="{x:Bind L.AchievementsConditionUnlockScript, Mode=OneWay}"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <ScrollViewer MaxHeight="160"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <TextBlock Text="{x:Bind ConditionUnlockText, Mode=OneWay}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               FontFamily="Consolas"
-                                               TextWrapping="Wrap"
-                                               AutomationProperties.AutomationId="{x:Bind ConditionUnlockAutomationId, Mode=OneTime}" />
-                                </ScrollViewer>
-                                <TextBlock Text="{x:Bind L.AchievementsConditionPossibleScript, Mode=OneWay}"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Visibility="{x:Bind svc:XamlVisibility.FromString(ConditionPossibleText), Mode=OneWay}" />
-                                <ScrollViewer MaxHeight="160"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled"
-                                              Visibility="{x:Bind svc:XamlVisibility.FromString(ConditionPossibleText), Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind ConditionPossibleText, Mode=OneWay}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               FontFamily="Consolas"
-                                               TextWrapping="Wrap"
-                                               AutomationProperties.AutomationId="{x:Bind ConditionPossibleAutomationId, Mode=OneTime}" />
-                                </ScrollViewer>
-                                <TextBlock Text="{x:Bind ConditionSourceDisplay, Mode=OneWay}"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                           TextWrapping="Wrap"
-                                           AutomationProperties.AutomationId="{x:Bind ConditionSourceAutomationId, Mode=OneTime}" />
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Grid.Column="0" Grid.ColumnSpan="3"
-                                   Grid.Row="1"
-                                   Text="{x:Bind L.AchievementsConditionNoData, Mode=OneWay}"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                   Visibility="{x:Bind svc:XamlVisibility.FromBool(ShowNoConditionData), Mode=OneWay}"
-                                   AutomationProperties.AutomationId="{x:Bind ConditionNoDataAutomationId, Mode=OneTime}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+            <Border Grid.Column="1"
+                    Width="360"
+                    Padding="16"
+                    CornerRadius="8"
+                    Background="{ThemeResource PdxCardGlassBrush}"
+                    BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                    BorderThickness="1"
+                    Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.IsConditionPaneOpen), Mode=OneWay}"
+                    AutomationProperties.AutomationId="panelAchievementCondition">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ConditionPaneHeading"
+                                   Text="{x:Bind ViewModel.ConditionPaneTitle, Mode=OneWay}"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="txtAchievementConditionPaneTitle"
+                                   AutomationProperties.Name="{x:Bind ViewModel.ConditionPaneTitle, Mode=OneWay}" />
+                        <Button Grid.Column="1"
+                                Padding="4"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="OnCloseConditionClick"
+                                AutomationProperties.Name="{x:Bind ViewModel.ConditionClose, Mode=OneWay}"
+                                AutomationProperties.AutomationId="btnCloseAchievementCondition">
+                            <FontIcon Glyph="&#xE711;" FontSize="16" />
+                        </Button>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="48" Height="48" CornerRadius="8"
+                                        Background="{ThemeResource PdxPlaceholderBackgroundBrush}">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE7C1;" FontSize="20"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <Image Source="{x:Bind svc:XamlImage.FromPath(ViewModel.SelectedIconUrl, 48), Mode=OneWay}"
+                                               Opacity="{x:Bind ViewModel.SelectedIconOpacity, Mode=OneWay}"
+                                               Stretch="UniformToFill"
+                                               Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.SelectedHasIcon), Mode=OneWay}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedTitle, Mode=OneWay}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDescription, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedStatusText, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="4"
+                                        Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasDistinctOfficialHint), Mode=OneWay}">
+                                <TextBlock Text="{x:Bind ViewModel.ConditionOfficialHint, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.SelectedConditionSummary, Mode=OneWay}"
+                                           Style="{StaticResource BodyTextBlockStyle}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <TextBlock Text="{x:Bind ViewModel.ConditionRequirements, Mode=OneWay}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasVisibleConditionLines), Mode=OneWay}" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.ConditionLines, Mode=OneWay}"
+                                          Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasVisibleConditionLines), Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AchievementConditionDisplayLine">
+                                        <TextBlock Text="{x:Bind Text, Mode=OneTime}"
+                                                   Style="{StaticResource BodyTextBlockStyle}"
+                                                   TextWrapping="Wrap"
+                                                   FontWeight="{x:Bind svc:XamlConditionLine.Weight(IsHeader), Mode=OneTime}"
+                                                   Margin="{x:Bind svc:XamlConditionLine.Indent(Depth), Mode=OneTime}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="{x:Bind ViewModel.ConditionRestrictions, Mode=OneWay}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasVisibleRestrictionLines), Mode=OneWay}" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.RestrictionLines, Mode=OneWay}"
+                                          Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasVisibleRestrictionLines), Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AchievementConditionDisplayLine">
+                                        <TextBlock Text="{x:Bind Text, Mode=OneTime}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   FontWeight="{x:Bind svc:XamlConditionLine.Weight(IsHeader), Mode=OneTime}"
+                                                   Margin="{x:Bind svc:XamlConditionLine.Indent(Depth), Mode=OneTime}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="{x:Bind ViewModel.SelectedConditionStatusText, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{x:Bind svc:XamlVisibility.FromString(ViewModel.SelectedConditionStatusText), Mode=OneWay}" />
+
+                            <TextBlock Text="{x:Bind ViewModel.SelectedSpoilerNotice, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.SelectedIsSpoiler), Mode=OneWay}" />
+
+                            <TextBlock Text="{x:Bind ViewModel.ConditionNoData, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.ShowConditionMissing), Mode=OneWay}" />
+
+                            <Expander Header="{x:Bind ViewModel.ConditionTechnicalDetails, Mode=OneWay}"
+                                      IsExpanded="False"
+                                      HorizontalAlignment="Stretch"
+                                      AutomationProperties.AutomationId="expAchievementConditionTechnical"
+                                      HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="8" HorizontalAlignment="Stretch"
+                                            Padding="0">
+                                    <TextBlock Text="{x:Bind ViewModel.ConditionUnlockScript, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               HorizontalAlignment="Stretch"
+                                               Visibility="{x:Bind svc:XamlVisibility.FromString(ViewModel.SelectedUnlockScript), Mode=OneWay}" />
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalAlignment="Stretch"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  Visibility="{x:Bind svc:XamlVisibility.FromString(ViewModel.SelectedUnlockScript), Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedUnlockScript, Mode=OneWay}"
+                                                   FontFamily="Consolas"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   HorizontalAlignment="Stretch"
+                                                   TextWrapping="NoWrap" />
+                                    </ScrollViewer>
+                                    <TextBlock Text="{x:Bind ViewModel.ConditionPossibleScript, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               HorizontalAlignment="Stretch"
+                                               Visibility="{x:Bind svc:XamlVisibility.FromString(ViewModel.SelectedPossibleScript), Mode=OneWay}" />
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalAlignment="Stretch"
+                                                  HorizontalScrollBarVisibility="Auto">
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedPossibleScript, Mode=OneWay}"
+                                                   FontFamily="Consolas"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   HorizontalAlignment="Stretch"
+                                                   TextWrapping="NoWrap" />
+                                    </ScrollViewer>
+                                    <TextBlock Text="{x:Bind ViewModel.ConditionSourceDisplay, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                               HorizontalAlignment="Stretch"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
 
         <!--
             筛选空状态：数据取到了、但当前筛选条件一行都不匹配。

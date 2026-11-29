@@ -357,6 +357,10 @@ Cities: Skylines 则是**本体根本不读任何加载文件**——它的 mod 
     「添加模组」现在是一个**独立子页**（左栏没有它的菜单项，选中态停在「播放集」）：
     顶部是返回按钮 + 标题 + 目标播放集名，下面是搜索框与候选计数，再下面是可勾选的候选列表
     （候选来自 Mod 库，已在该播放集里的不会出现；每行带缩略图、名称、来源徽标与大小/注册 ID），
+    **每次进入都强制重扫 mod 目录**（不走 60 秒扫描缓存），刚订阅的工坊 mod 必须立刻出现在候选里；
+    排序方式与方向会记住，**来源 / 版本筛选只在本次进入内生效、不跨页面或重启恢复**——
+    筛选会隐藏候选，跨会话留存会让新订阅看起来「没加进来」。
+    **双列布局的左栏候选同源**：进入播放集页 / 切游戏时也会失效扫描缓存，左右两边看到的是同一份新结果。
     底部是「已选 N 个 mod」与「取消 / 添加」。勾选后点「添加」会回到播放集页并把 mod 追加进去
     （默认启用、排在末尾，随后自动保存）；点「取消」或返回则什么都不改。
     每行名称后带**来源徽标**（本地 / 订阅），进游戏时会被跳过的行另有一个警告图标，悬停看原因
@@ -1036,3 +1040,34 @@ call "%~dp0scripts\msg.cmd" P_EXE %TARGET%\PdxLauncher.App.exe
 
 - 4 的倍数在 100% / 125% / 150% / 200% 缩放下都落在整数物理像素上（4 DIP = 4 / 5 / 6 / 8 px），不会出现半像素模糊边。
 - 间距按语义取值（4/8/12/16/24）后，同类元素在不同页面自动一致，review 时不用逐页比像素。
+
+## 交互性能与帧预算测试（Performance Benchmarking）
+
+本项目采用 Windows App SDK CLI (`winapp perf` / ETW) 进行非侵入式、生产级精确的交互性能度量。
+
+### 常用测量命令
+
+```bat
+:: 1. 运行标准切页基准测试（自动切 播放集 -> Mod库 -> 存档 -> 成就 4个核心页）
+cmd /c dev.cmd perf
+
+:: 2. 测量指定页面的平滑滚动性能（例如成就长列表）
+pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
+
+:: 3. 测量播放集页滚动性能
+pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Mods
+
+:: 4. 全量场景综合测试（切页 + 滚动）
+pwsh -File scripts/measure-interaction.ps1 -Scenario All
+```
+
+### 帧预算（Frame Budget）裁决指标
+
+| 指标 | 目标预算 | 警告线 | 严重失败线 | 典型优化手段 |
+| :--- | :--- | :--- | :--- | :--- |
+| **切页最大帧 (Max Frame)** | ≤ 200 ms | 200~500 ms | > 500 ms | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
+| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | 33.3~50 ms | > 50 ms | `ContainerContentChanging` 分相加载、项模板轻量化 |
+| **列表项实化 (GenerateItems)** | ≤ 100 ms | 100~150 ms | > 150 ms | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
+| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 20~50 ms | > 50 ms | 减少高频分配、避免循环内闭包与大字符串拼接 |
+
+详见 [docs/PERF-BASELINE.md](file:///G:/Work/paradox启动器/docs/PERF-BASELINE.md)。

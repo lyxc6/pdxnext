@@ -109,12 +109,13 @@ public static class AchievementFilterChecks
             xaml.Contains("Text=\"{x:Bind ViewModel.VisibleCountText, Mode=OneWay}\"", StringComparison.Ordinal)
                 && xaml.Contains("txtAchievementFilterCount", StringComparison.Ordinal));
         ChecksContext.Check(
-            "成就筛选: 工具条在列表上方（页面 4 行布局，列表位于最后一行）",
+            "成就筛选: 工具条在列表上方（页面 4 行布局，列表在最后一行的左列）",
             Regex.Matches(xaml, "<RowDefinition", RegexOptions.CultureInvariant).Count >= 4
-                && Regex.IsMatch(
-                    xaml,
-                    @"<ListView\s+Grid\.Row=""3""",
-                    RegexOptions.CultureInvariant));
+                && xaml.IndexOf("barAchievementFilters", StringComparison.Ordinal) is var toolbar
+                && xaml.IndexOf("listAchievements", StringComparison.Ordinal) is var list
+                && toolbar >= 0
+                && list > toolbar
+                && xaml.Contains("<Grid Grid.Row=\"3\"", StringComparison.Ordinal));
 
         // 空状态必须区分：筛选筛空 ≠ 没有数据源。面板 id 不同、绑定属性不同。
         ChecksContext.Check(

@@ -850,9 +850,9 @@ public sealed partial class ModsPage : Page
                     return;
                 }
 
-                // NumberBox 的真源是 Value；用户刚敲的非法原文解析不出数字时回退到当前位次，
-                // 保持编辑态等着重新输入（ValidationMode 也会把非法文本覆盖成上一个有效值）。
-                box.Value = ParseEditorValue(text) ?? row.Position + 1;
+                // 输入框的真源是 Text；用户刚敲的非法原文解析不出数字时回退到当前位次，
+                // 保持编辑态等着重新输入。
+                box.Text = ClampEditorValue(text, row);
                 box.Focus(FocusState.Programmatic);
             }
             catch (Exception ex)
@@ -865,28 +865,29 @@ public sealed partial class ModsPage : Page
         }
     }
 
-    /// <summary>把输入框原文解析成 NumberBox 能接收的 double；空串 / 非法 / NaN 返回 null。</summary>
-    private static double? ParseEditorValue(string? text)
+    /// <summary>
+    /// 把输入框原文夹紧成「1..TotalCount」的整数文本（与 NumberBox 时代的 Minimum/Maximum 同义）。
+    /// 空串 / 非法一律回退到该行当前位次，保留编辑态等用户重输。
+    /// </summary>
+    private static string ClampEditorValue(string? text, ModRowViewModel row)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        var current = row.Position + 1;
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
         {
-            return null;
+            return current.ToString(CultureInfo.InvariantCulture);
         }
 
-        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value)
-                ? value
-                : null;
+        var maximum = row.TotalCount > 0 ? row.TotalCount : current;
+        return Math.Clamp(value, 1, maximum).ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
     /// 按 ModId 找到该行的序号输入框。条目容器会被回收复用，不能靠 x:Name 取控件；
-    /// 行模板里只有这一个 NumberBox（序号输入框），所以按类型找是唯一且稳定的。
+    /// 行模板里只有这一个 TextBox（序号输入框），所以按类型找是唯一且稳定的。
     /// </summary>
-    private NumberBox? FindPositionEditor(ModRowViewModel row) =>
+    private TextBox? FindPositionEditor(ModRowViewModel row) =>
         ActiveModList.ContainerFromItem(row) is ListViewItem { ContentTemplateRoot: { } root }
-            ? FindDescendant<NumberBox>(root)
+            ? FindDescendant<TextBox>(root)
             : null;
 
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
@@ -914,7 +915,7 @@ public sealed partial class ModsPage : Page
     {
         try
         {
-            if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape) || sender is not NumberBox box)
+            if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape) || sender is not TextBox box)
             {
                 return;
             }
@@ -939,15 +940,16 @@ public sealed partial class ModsPage : Page
             // 回车才把值交出去。注意顺序：非法输入时不能先退出再重进编辑态——
             // 那样输入框会「隐藏又显示」，其自身失焦事件随即把刚恢复的编辑态又关掉。
             // 所以先判定，只有不该继续编辑时才退出。
-            // NumberBox 空着或输入被覆盖成 NaN 时无从提交，回退到当前位次、保持编辑态。
-            if (double.IsNaN(box.Value) || double.IsInfinity(box.Value))
+            // 空着或不是整数时无从提交，回退到当前位次、保持编辑态。
+            var text = box.Text.Trim();
+            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
             {
                 FocusPositionEditor(row);
                 return;
             }
 
-            // 文本层仍是最终判据：小数、0、负数等照样交给 PositionInput 拒绝。
-            var text = box.Value.ToString(CultureInfo.InvariantCulture);
+            // 越界夹紧：与 NumberBox 的 Minimum/Maximum 同义，先夹到可视范围再交给视图模型。
+            text = ClampEditorValue(text, row);
             if (_viewModel.TryMoveModToPosition(row, text) == PositionEditResult.Invalid)
             {
                 FocusPositionEditor(row, text);

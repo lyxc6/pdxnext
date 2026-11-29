@@ -101,15 +101,26 @@ public sealed class ModStudioService
         var result = new List<ModStudioEntry>(local.Count);
         foreach (var mod in local)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // 数据库里的 dirPath / size 是官方启动器上次扫描时留下的快照，本地 mod 的
+            // 目录可能被改名，size 也可能是几个月前的旧值；详情页与列表统一以当前磁盘为准。
+            var dirPath = LocalModPathResolver.Resolve(game, mod.Name, mod.DirPath, _fileSystem);
+            var refreshed = mod with
+            {
+                DirPath = dirPath,
+                SizeBytes = LocalModSize.Measure(_fileSystem, dirPath, mod.ArchivePath) ?? mod.SizeBytes,
+            };
+
             ModDescriptorInfo? descriptor = null;
             ModPublication? publication = null;
-            if (!string.IsNullOrWhiteSpace(mod.DirPath))
+            if (!string.IsNullOrWhiteSpace(refreshed.DirPath))
             {
-                ModDescriptorReader.TryRead(game, mod.DirPath, mod.Name, _fileSystem, out descriptor);
-                publications.TryGetValue(Normalize(mod.DirPath!), out publication);
+                ModDescriptorReader.TryRead(game, refreshed.DirPath, refreshed.Name, _fileSystem, out descriptor);
+                publications.TryGetValue(Normalize(refreshed.DirPath!), out publication);
             }
 
-            result.Add(new ModStudioEntry(mod, descriptor, publication));
+            result.Add(new ModStudioEntry(refreshed, descriptor, publication));
         }
 
         return result;

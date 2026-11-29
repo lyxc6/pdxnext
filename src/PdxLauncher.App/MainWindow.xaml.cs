@@ -430,6 +430,55 @@ public sealed partial class MainWindow : Window
             _saveBackupsPage = saveBackupsPage;
             saveBackupsPage.NavigationRequested += OnPageNavigationRequested;
         }
+
+        if (content is McpKeyEditorPage mcpKeyEditorPage)
+        {
+            mcpKeyEditorPage.NavigationRequested += OnMcpKeyEditorRequested;
+        }
+
+        if (content is SettingsPage settingsPage)
+        {
+            settingsPage.McpKeyEditorRequested += OnMcpKeyEditorOpenRequested;
+        }
+    }
+
+    /// <summary>设置页要求打开 MCP 密钥子页；左栏选中态故意停在「设置」。</summary>
+    private void OnMcpKeyEditorOpenRequested(object? sender, McpKeyEditorNavigationRequest request)
+    {
+        try
+        {
+            if (!_navigation.Navigate(NavigationService.McpKeyEditorTag, request))
+            {
+                AppServices.Logger.Warn("导航到 MCP 密钥子页失败");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("导航到 MCP 密钥子页异常", ex);
+        }
+    }
+
+    /// <summary>
+    /// MCP 密钥子页返回设置页：把「是否保存 / 一次性明文」带回去，
+    /// 左栏选中态同步成「设置」，让用户回到原来的 MCP 分节。
+    /// </summary>
+    private void OnMcpKeyEditorRequested(object? sender, McpKeyEditorNavigationResult result)
+    {
+        try
+        {
+            // 回到设置页 = 回到一级页，把「设置 → MCP 密钥」的回退记录一起收掉。
+            if (!_navigation.Navigate(NavigationService.SettingsTag, result, isTopLevel: true))
+            {
+                AppServices.Logger.Warn("带着 MCP 密钥结果回到设置页失败");
+                return;
+            }
+
+            SyncSelectedNavItem(NavigationService.SettingsTag);
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("带着 MCP 密钥结果回到设置页异常", ex);
+        }
     }
 
     /// <summary>
@@ -507,7 +556,8 @@ public sealed partial class MainWindow : Window
         {
             // 必须带参数回去：播放集页靠它拿到勾选的 mod。
             // 左栏选中态同步成「播放集」（本页正是播放集页）。
-            if (!_navigation.Navigate(NavigationService.PlaySetsTag, result))
+            // 回到播放集页 = 回到一级页，把「播放集 → 添加模组」的回退记录一起收掉。
+            if (!_navigation.Navigate(NavigationService.PlaySetsTag, result, isTopLevel: true))
             {
                 AppServices.Logger.Warn("带着添加结果回到播放集页失败");
                 return;
@@ -986,7 +1036,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!_navigation.Navigate(tag))
+            // 侧栏菜单项 = 一级导航：NavigationService 会据此清空回退栈。
+            if (!_navigation.Navigate(tag, parameter: null, isTopLevel: true))
             {
                 ReportNavigationFailure(tag);
                 return;
