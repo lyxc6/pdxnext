@@ -73,6 +73,21 @@ public static class ShellLauncher
         }
     }
 
+    /// <summary>在资源管理器中打开目录。</summary>
+    /// <param name="path">目录路径；为空或不存在时返回 false。</param>
+    /// <param name="caller">日志里用来定位调用方。</param>
+    public static bool TryOpenFolder(string? path, string? caller = null)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        // 目录路径直接作为 ShellExecute 的动词目标，不用拼 explorer.exe "<path>"，
+        // 避免中文、空格和引号在命令行层被二次解释。
+        return TryStart(path!, string.Empty, caller);
+    }
+
     private static void Warn(string caller, string message)
     {
         if (AppServices.IsInitialized)
