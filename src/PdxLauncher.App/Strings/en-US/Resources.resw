@@ -6297,6 +6297,69 @@ Applying still backs up the original file first, but the backup cannot be verifi
   <data name="ModstudioMcpDraftOutdated" xml:space="preserve">
     <value>AI draft is older than the last upload and was ignored</value>
   </data>
+  <data name="McpGuideTitle" xml:space="preserve">
+    <value>MCP quick start</value>
+  </data>
+  <data name="McpGuideSubtitle" xml:space="preserve">
+    <value>Connect PdxNext to an AI client in five steps. No code editing and no manual path hunting required.</value>
+  </data>
+  <data name="McpGuideStepService" xml:space="preserve">
+    <value>1. Confirm the MCP service is enabled</value>
+  </data>
+  <data name="McpGuideServiceBody" xml:space="preserve">
+    <value>The launcher fills in both paths below. The MCP executable must exist and the master switch in Settings must be on.</value>
+  </data>
+  <data name="McpGuideServiceEnabled" xml:space="preserve">
+    <value>The service is enabled. You can continue.</value>
+  </data>
+  <data name="McpGuideServiceDisabled" xml:space="preserve">
+    <value>The service is off. Return to Settings → MCP and enable “Enable MCP service”.</value>
+  </data>
+  <data name="McpGuideStepClient" xml:space="preserve">
+    <value>2. Choose your AI client</value>
+  </data>
+  <data name="McpGuideClientBody" xml:space="preserve">
+    <value>The page shows the matching config location. User scope applies to every project; project scope applies only to the current project.</value>
+  </data>
+  <data name="McpGuideConfigPath" xml:space="preserve">
+    <value>Recommended location (user scope; project scope is optional):</value>
+  </data>
+  <data name="McpGuideStepAuth" xml:space="preserve">
+    <value>3. Choose read-only or an access key</value>
+  </data>
+  <data name="McpGuideAuthReadOnly" xml:space="preserve">
+    <value>Read-only: no key is required. AI can view games, mods, playsets and whitelisted settings, but cannot write drafts or create change plans.</value>
+  </data>
+  <data name="McpGuideAuthKey" xml:space="preserve">
+    <value>Authorized: return to Settings → MCP → Access keys, create a key and select only the capabilities you need. Come back here to copy the key separately.</value>
+  </data>
+  <data name="McpGuideAuthSecurity" xml:space="preserve">
+    <value>A key is shown only once when created or rotated. Never commit it to Git or send a config containing it to someone else.</value>
+  </data>
+  <data name="McpGuideStepConfig" xml:space="preserve">
+    <value>4. Copy the config, then the key if needed</value>
+  </data>
+  <data name="McpGuideConfigBody" xml:space="preserve">
+    <value>Copy the snippet and merge it into the selected client config. It uses ${PDXNEXT_MCP_ACCESS_KEY}; in authorized mode, paste the key into the env field with that name.</value>
+  </data>
+  <data name="McpGuideCopyKey" xml:space="preserve">
+    <value>Copy key</value>
+  </data>
+  <data name="McpGuideConfigFormat" xml:space="preserve">
+    <value>Codex uses TOML; all other clients use JSON. Do not overwrite existing config—merge only the pdxnext server entry.</value>
+  </data>
+  <data name="McpGuideStepVerify" xml:space="preserve">
+    <value>5. Restart the client and verify</value>
+  </data>
+  <data name="McpGuideRestartHint" xml:space="preserve">
+    <value>After saving, fully quit and reopen the AI client so it starts PdxLauncher.Mcp.exe again.</value>
+  </data>
+  <data name="McpGuideVerifyBody" xml:space="preserve">
+    <value>Ask the AI: “List my PdxNext games.” It should call list_games and return the game list. Then you can ask about mods, playsets or upload drafts.</value>
+  </data>
+  <data name="McpGuideTroubleshoot" xml:space="preserve">
+    <value>If the tool list is empty, check the master switch, executable path, data root and key. Permission changes and the master switch apply on the next call; restart the client if it still shows a stale tool list.</value>
+  </data>
   <data name="ModstudioMcpDocsTitle" xml:space="preserve">
     <value>Edit upload content with AI (MCP)</value>
   </data>
@@ -6307,13 +6370,13 @@ Applying still backs up the original file first, but the backup cannot be verifi
     <value>One-step install</value>
   </data>
   <data name="ModstudioMcpQuickInstallHint" xml:space="preserve">
-    <value>Copy this prompt to your AI client (Claude Desktop / Cursor); it will add the config and verify it.</value>
+    <value>Copy this prompt to your AI client. It creates a read-only config using the current paths. Create an access key first if you need write access.</value>
   </data>
   <data name="ModstudioMcpQuickInstallPrompt" xml:space="preserve">
     <value>Add the PdxNext MCP server to this client:
 name pdxnext, command "{0}",
-args ["--data-root", "{1}", "--enabled", "{2}", "--draft-write", "{3}"];
-then call list_games to verify.</value>
+args ["--data-root", "{1}", "--enabled", "{2}", "--legacy-read-only", "true"];
+then call list_games to verify. Do not add --draft-write.</value>
   </data>
   <data name="ModstudioMcpFlowTitle" xml:space="preserve">
     <value>How it works</value>
@@ -6326,6 +6389,12 @@ then call list_games to verify.</value>
   </data>
   <data name="ModstudioMcpManualConfigTitle" xml:space="preserve">
     <value>Manual config (JSON)</value>
+  </data>
+  <data name="ModstudioMcpManualConfigJson" xml:space="preserve">
+    <value>Manual config (JSON)</value>
+  </data>
+  <data name="ModstudioMcpManualConfigToml" xml:space="preserve">
+    <value>Manual config (TOML)</value>
   </data>
   <data name="ModstudioMcpDevPathNote" xml:space="preserve">
     <value>Paths are derived from the current program directory: dev builds use bin output (re-copy after a clean/rebuild), installed builds use the install folder.</value>

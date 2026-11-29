@@ -436,9 +436,15 @@ public sealed partial class MainWindow : Window
             mcpKeyEditorPage.NavigationRequested += OnMcpKeyEditorRequested;
         }
 
+        if (content is McpGuidePage mcpGuidePage)
+        {
+            mcpGuidePage.NavigationRequested += OnMcpGuideRequested;
+        }
+
         if (content is SettingsPage settingsPage)
         {
             settingsPage.McpKeyEditorRequested += OnMcpKeyEditorOpenRequested;
+            settingsPage.McpGuideRequested += OnMcpGuideOpenRequested;
         }
     }
 
@@ -455,6 +461,40 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             AppServices.Logger.Error("导航到 MCP 密钥子页异常", ex);
+        }
+    }
+
+    /// <summary>设置页要求打开 MCP 新手引导子页；左栏选中态停在「设置」。</summary>
+    private void OnMcpGuideOpenRequested(object? sender, McpGuideNavigationRequest request)
+    {
+        try
+        {
+            if (!_navigation.Navigate(NavigationService.McpGuideTag, request))
+            {
+                AppServices.Logger.Warn("导航到 MCP 新手引导失败");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("导航到 MCP 新手引导异常", ex);
+        }
+    }
+
+    private void OnMcpGuideRequested(object? sender, McpGuideNavigationResult result)
+    {
+        try
+        {
+            if (!_navigation.Navigate(NavigationService.SettingsTag, result, isTopLevel: true))
+            {
+                AppServices.Logger.Warn("带着 MCP 新手引导结果回到设置页失败");
+                return;
+            }
+
+            SyncSelectedNavItem(NavigationService.SettingsTag);
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("带着 MCP 新手引导结果回到设置页异常", ex);
         }
     }
 

@@ -104,7 +104,7 @@ public static class NavigationRetryChecks
         var setEnd = setStart >= 0 ? source.IndexOf("};", setStart, StringComparison.Ordinal) : -1;
         var setBody = setStart >= 0 && setEnd > setStart ? source[setStart..setEnd] : string.Empty;
         ChecksContext.Check("一级导航: 找得到一级页集合", setBody.Length > 0);
-        foreach (var subpage in new[] { "WorkshopDetailTag", "AddModsTag", "SaveBackupsTag", "McpKeyEditorTag", "ModEditorTag" })
+        foreach (var subpage in new[] { "WorkshopDetailTag", "AddModsTag", "SaveBackupsTag", "McpKeyEditorTag", "McpGuideTag", "ModEditorTag" })
         {
             ChecksContext.Check(
                 "一级导航: 子页 " + subpage + " 不在一级页集合里",

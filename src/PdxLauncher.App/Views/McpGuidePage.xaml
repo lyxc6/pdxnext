@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="PdxLauncher.App.Views.McpGuidePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:svc="using:PdxLauncher.App.Services"
+    xmlns:vm="using:PdxLauncher.App.ViewModels"
+    NavigationCacheMode="Disabled"
+    Background="{StaticResource PdxPageVeilBrush}">
+
+    <Grid Padding="20" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="btnMcpGuideBack"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    Click="OnBackClick"
+                    ToolTipService.ToolTip="{x:Bind L.SettingsMcpKeyBack, Mode=OneWay}"
+                    AutomationProperties.AutomationId="btnMcpGuideBack"
+                    AutomationProperties.Name="{x:Bind L.SettingsMcpKeyBack, Mode=OneWay}">
+                <FontIcon Glyph="&#xE72B;" FontSize="16" />
+            </Button>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{x:Bind L.McpGuideTitle, Mode=OneWay}"
+                           Style="{StaticResource TitleTextBlockStyle}"
+                           AutomationProperties.AutomationId="txtMcpGuideTitle" />
+                <TextBlock Text="{x:Bind L.McpGuideSubtitle, Mode=OneWay}"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1"
+                      x:Name="scrMcpGuide"
+                      HorizontalScrollBarVisibility="Disabled"
+                      HorizontalScrollMode="Disabled"
+                      VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.AutomationId="scrMcpGuide">
+            <StackPanel MaxWidth="1040"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,16,0"
+                        Spacing="12">
+
+                <Border Padding="16"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                        Background="{ThemeResource PdxCardBackgroundBrush}"
+                        AutomationProperties.AutomationId="cardMcpGuideService">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L.McpGuideStepService, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L.McpGuideServiceBody, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.ExePath, Mode=OneWay}"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="txtMcpGuideExe" />
+                        <TextBlock Text="{x:Bind ViewModel.DataRoot, Mode=OneWay}"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="txtMcpGuideDataRoot" />
+                        <TextBlock Text="{x:Bind L.McpGuideServiceEnabled, Mode=OneWay}"
+                                   Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.ServiceEnabled), Mode=OneWay}"
+                                   Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <TextBlock Text="{x:Bind L.McpGuideServiceDisabled, Mode=OneWay}"
+                                   Visibility="{x:Bind svc:XamlVisibility.FromBoolInverse(ViewModel.ServiceEnabled), Mode=OneWay}"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="16"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                        Background="{ThemeResource PdxCardBackgroundBrush}"
+                        AutomationProperties.AutomationId="cardMcpGuideClient">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L.McpGuideStepClient, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L.McpGuideClientBody, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ComboBox x:Name="cmbMcpGuideClient"
+                                  Header="{x:Bind L.SettingsMcpClient, Mode=OneWay}"
+                                  ItemsSource="{x:Bind ViewModel.Clients, Mode=OneWay}"
+                                  DisplayMemberPath="DisplayName"
+                                  SelectedIndex="{x:Bind ViewModel.ClientIndex, Mode=TwoWay}"
+                                  MinWidth="240"
+                                  AutomationProperties.AutomationId="cmbMcpGuideClient" />
+                        <TextBlock Text="{x:Bind L.McpGuideConfigPath, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.UserConfigPath, Mode=OneWay}"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="txtMcpGuideConfigPath" />
+                        <TextBlock Text="{x:Bind ViewModel.ProjectConfigPath, Mode=OneWay}"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasProjectConfig), Mode=OneWay}"
+                                   AutomationProperties.AutomationId="txtMcpGuideProjectPath" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="16"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                        Background="{ThemeResource PdxCardBackgroundBrush}"
+                        AutomationProperties.AutomationId="cardMcpGuideAuth">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L.McpGuideStepAuth, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L.McpGuideAuthReadOnly, Mode=OneWay}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind L.McpGuideAuthKey, Mode=OneWay}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind L.McpGuideAuthSecurity, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="16"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                        Background="{ThemeResource PdxCardBackgroundBrush}"
+                        AutomationProperties.AutomationId="cardMcpGuideConfig">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L.McpGuideStepConfig, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L.McpGuideConfigBody, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBox Text="{x:Bind ViewModel.ConfigText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 FontFamily="Consolas"
+                                 MinHeight="220"
+                                 AutomationProperties.AutomationId="txtMcpGuideConfig" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Bind L.CommonCopy, Mode=OneWay}"
+                                    Click="OnCopyConfigClick"
+                                    AutomationProperties.AutomationId="btnMcpGuideCopyConfig" />
+                            <Button Content="{x:Bind L.McpGuideCopyKey, Mode=OneWay}"
+                                    Click="OnCopyKeyClick"
+                                    IsEnabled="{x:Bind ViewModel.HasAccessKey, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="btnMcpGuideCopyKey" />
+                            <TextBlock x:Name="CopiedText"
+                                       VerticalAlignment="Center"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind L.McpGuideConfigFormat, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Padding="16"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                        Background="{ThemeResource PdxCardBackgroundBrush}"
+                        AutomationProperties.AutomationId="cardMcpGuideVerify">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L.McpGuideStepVerify, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L.McpGuideRestartHint, Mode=OneWay}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind L.McpGuideVerifyBody, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind L.McpGuideTroubleshoot, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

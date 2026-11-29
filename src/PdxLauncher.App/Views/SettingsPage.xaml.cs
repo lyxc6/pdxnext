@@ -27,11 +27,13 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
 
     /// <summary>从密钥子页带回来的结果；OnLoaded 恢复分节后消费。</summary>
     private McpKeyEditorNavigationResult? _pendingKeyEditorResult;
+    private McpGuideNavigationResult? _pendingGuideResult;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         _pendingKeyEditorResult = e.Parameter as McpKeyEditorNavigationResult;
+        _pendingGuideResult = e.Parameter as McpGuideNavigationResult;
     }
 
     /// <summary>供 x:Load / Visibility 绑定：同一时刻只有选中分节为 true。</summary>
@@ -154,6 +156,15 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
                 _pendingKeyEditorResult = null;
                 ShowSection(McpSectionIndex, refreshCache: false);
                 ApplyMcpKeyEditorResult(keyResult);
+            }
+
+            if (_pendingGuideResult is { } guideResult)
+            {
+                _pendingGuideResult = null;
+                if (guideResult.ReturnToMcp)
+                {
+                    ShowSection(McpSectionIndex, refreshCache: false);
+                }
             }
 
             // 缓存占用只看文件属性，独立于设置加载，失败不该影响整页。
@@ -352,7 +363,7 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
 
     private async void OnRunMcpProbeClick(object sender, RoutedEventArgs e)
     {
-        await _viewModel.RunMcpProbeAsync();
+        await _viewModel.RunMcpProbeAsync(mcpDocsContent.SelectedKey?.RawToken);
     }
 
     private void OnRefreshMcpPlansClick(object sender, RoutedEventArgs e) =>
@@ -409,6 +420,15 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
 
     private void RequestMcpKeyEditor(McpKeyEditorNavigationRequest request) =>
         McpKeyEditorRequested?.Invoke(this, request);
+
+    public event EventHandler<McpGuideNavigationRequest>? McpGuideRequested;
+
+    private void OnOpenMcpGuideClick(object sender, RoutedEventArgs e) =>
+        McpGuideRequested?.Invoke(this, new McpGuideNavigationRequest(
+            Path.Combine(AppContext.BaseDirectory, "PdxLauncher.Mcp.exe"),
+            AppServices.DataRoot,
+            _viewModel.McpEnabled,
+            mcpDocsContent.SelectedKey));
 
     /// <summary>从密钥子页回来：刷新列表，并把一次性明文交回文档区的客户端配置。</summary>
     public void ApplyMcpKeyEditorResult(McpKeyEditorNavigationResult result)
