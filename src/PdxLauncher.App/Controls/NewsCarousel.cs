@@ -72,6 +72,9 @@ public sealed class NewsCarousel : Control
 
     private readonly DispatcherTimer _timer = new() { Interval = AutoAdvanceInterval };
     private Button? _cardButton;
+    private Grid? _cardSurface;
+    private Microsoft.UI.Composition.CompositionRoundedRectangleGeometry? _clipGeometry;
+    private Microsoft.UI.Composition.CompositionGeometricClip? _clip;
     private Button? _previousButton;
     private Button? _nextButton;
     private Image? _cardImage;
@@ -87,7 +90,16 @@ public sealed class NewsCarousel : Control
     {
         DefaultStyleKey = typeof(NewsCarousel);
         _timer.Tick += OnTimerTick;
+        Loaded += OnCarouselLoaded;
         Unloaded += OnCarouselUnloaded;
+    }
+
+    /// <summary>页面缓存后重新导航回来时恢复计时器订阅（先减后加，保证只挂一次）。</summary>
+    private void OnCarouselLoaded(object sender, RoutedEventArgs e)
+    {
+        _timer.Tick -= OnTimerTick;
+        _timer.Tick += OnTimerTick;
+        RestartTimer();
     }
 
     /// <summary>
@@ -166,6 +178,7 @@ public sealed class NewsCarousel : Control
 
         _root = GetTemplateChild("Root") as Grid;
         _cardButton = GetTemplateChild("CardButton") as Button;
+        _cardSurface = GetTemplateChild("CardSurface") as Grid;
         _previousButton = GetTemplateChild("PreviousButton") as Button;
         _nextButton = GetTemplateChild("NextButton") as Button;
         _cardImage = GetTemplateChild("CardImage") as Image;
@@ -191,6 +204,12 @@ public sealed class NewsCarousel : Control
             _cardButton.Click += OnCardButtonClick;
         }
 
+        if (_cardSurface is not null)
+        {
+            _cardSurface.SizeChanged += OnCardSurfaceSizeChanged;
+            ApplyCornerClip();
+        }
+
         if (_previousButton is not null)
         {
             _previousButton.Click += OnPreviousButtonClick;
@@ -212,6 +231,8 @@ public sealed class NewsCarousel : Control
     private void OnCarouselUnloaded(object sender, RoutedEventArgs e)
     {
         _timer.Stop();
+        // 页面/窗口关闭后计时器仍可能再触发一次；清掉事件，避免关窗后 Render 再去访问已销毁的 XamlRoot。
+        _timer.Tick -= OnTimerTick;
         HookCollection(Items as INotifyCollectionChanged, null);
         DetachTemplate();
     }
@@ -410,6 +431,42 @@ public sealed class NewsCarousel : Control
         }
     }
 
+    /// <summary>卡片尺寸变化时同步圆角裁剪；WinUI 的 Border 不裁剪子元素，图片直角会露出。</summary>
+    private void OnCardSurfaceSizeChanged(object sender, SizeChangedEventArgs e) => ApplyCornerClip();
+
+    private void ApplyCornerClip()
+    {
+        if (_cardSurface is null)
+        {
+            return;
+        }
+
+        var width = _cardSurface.ActualWidth;
+        var height = _cardSurface.ActualHeight;
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        // WinUI 3 的 RectangleGeometry 不能设圆角；用合成层的圆角矩形裁剪，
+        // 图片铺满时四角跟着卡片圆角走。几何体缓存一次，尺寸变化只改 Size。
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_cardSurface);
+        if (_clipGeometry is null || _clip is null)
+        {
+            var compositor = visual.Compositor;
+            _clipGeometry = compositor.CreateRoundedRectangleGeometry();
+            _clipGeometry.CornerRadius = new System.Numerics.Vector2(
+                (float)CornerRadiusDip, (float)CornerRadiusDip);
+            _clip = compositor.CreateGeometricClip(_clipGeometry);
+            visual.Clip = _clip;
+        }
+
+        _clipGeometry.Size = new System.Numerics.Vector2((float)width, (float)height);
+    }
+
+    /// <summary>卡片圆角（与模板里 Border 的 CornerRadius 一致）。</summary>
+    private const double CornerRadiusDip = 4;
+
     private void OnRootPointerEntered(object sender, PointerRoutedEventArgs e)
     {
         _hovered = true;
@@ -488,6 +545,11 @@ public sealed class NewsCarousel : Control
             _cardButton.Click -= OnCardButtonClick;
             _cardButton.PointerEntered -= OnRootPointerEntered;
             _cardButton.PointerExited -= OnRootPointerExited;
+        }
+
+        if (_cardSurface is not null)
+        {
+            _cardSurface.SizeChanged -= OnCardSurfaceSizeChanged;
         }
 
         if (_root is not null)

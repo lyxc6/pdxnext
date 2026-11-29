@@ -361,7 +361,7 @@ UI：DLC 列表左侧固定 208×117 缩略图（尺寸写死在 Border 上，�
 
 实测（2026-10）：`ck3` / `stellaris` / `eu5` / `hoi4` / `imperator_rome` / `aow4` 返回 200 且有内容；`victoria3` / `eu4` / `millenia` / `cities_skylines_2` 返回 **404**（顶层也可能是 `{}`）。CK3 三 slot 各 1 组，`visible.from`=2024-01-01、`until`=2099-12-31（等同常显），`contentType`="image+button"，`secondary-2` 的 link 是深链 `pdxlaun://accountonboarding`。
 
-主页渲染对齐官方 `.news`：三块固定尺寸的**纯图块** —— main 451×230、两个 secondary 各 246×230，间距 21；圆角 4、外圈 1px 黑 40%（`#66000000`）+ 内圈 1px 白 10%，**没有内层卡片、没有内边距**；悬停叠 50% `#131724` 遮罩；只有 `title` 非空时才在左下角叠 24px 白字 + 180° 底部渐变（正文不渲染，官方也不渲染）。图用 WinUI `Image` + `UniformToFill` 等价实现 CSS `background-size:cover`。
+主页渲染对齐官方 `.news`：三块固定尺寸的**纯图块** —— main 451×230、两个 secondary 各 246×230，间距 21；圆角 4、外圈 1px 黑 40%（`#66000000`）+ 内圈 1px 白 10%，**没有内层卡片、没有内边距**；悬停叠 50% `#131724` 遮罩；只有 `title` 非空时才在左下角叠 24px 白字 + 180° 底部渐变（正文不渲染，官方也不渲染）。图用 WinUI `Image` + `UniformToFill` 等价实现 CSS `background-size:cover`。多卡轮播的进度段叠在卡内底部（官方 `.slick-dots` 用负偏移），**不占额外高度**，卡片始终保持 451/246×230。
 
 新版扁平卡片的 `extras` 过滤口径与官方一致：`game`（逗号分隔 gameId）、`distributionPlatforms`、`sections`、`numberOfLauncherStarts` / `minNumberOfLauncherStarts` / `maxNumberOfLauncherStarts`，以及 `filter.owns` / `filter.and` / `filter.or`（DLC id 同时认 PopsId 与 Steam appid）。可见卡片按 `weight` 做加权随机选组，随机源可注入自检；旧格式仍按最大 weight 选组。
 
