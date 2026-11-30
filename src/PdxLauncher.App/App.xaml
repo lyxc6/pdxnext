@@ -15,16 +15,21 @@
                 <ResourceDictionary Source="Controls/NewsCarousel.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- 页面纱是唯一需要按设置实时切换的主题画笔；用单一 StaticResource 确保运行时更新可靠。 -->
+            <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#991B1B1F" />
+
             <!--
                 只保留本项目真正需要的语义画笔：窗口底色 / 整窗遮罩 / 导航栏玻璃 / 页面纱 / 卡片（含玻璃）/
                 卡片描边 / 图片占位 / 遮罩文字。
                 其余一律用 WinUI 内置主题资源（TextFillColor*、CardBackgroundFillColor*、SubtleFillColor*、
                 LayerFillColor*），这样 Light / Dark / HighContrast 由框架统一负责，切换主题不会缺资源。
+                例外是上面的 PdxPageVeilBrush：它由 PageVeilTheme 按设置与实际主题显式更新。
 
                 整窗背景（方案 B）：游戏主题背景图铺满窗口，标题栏与 NavigationView 浮在图上，所以
                   · PdxWindowScrimBrush 压在图与文字之间，保证对比度；
                   · PdxPaneGlassBrush 是左栏的玻璃底，透过它能看见图；
                   · PdxPageVeilBrush 是内容页的纱，主页例外（Transparent，直接把图当主视觉）；
+                    是否显示由设置「页面背景纱」控制，默认关；高对比度始终保留黑纱；
                   · PdxCardGlassBrush 是主页卡片的玻璃底；
                   · PdxTopScrimBrush 是标题栏条顶部的渐隐压暗，保证标题在浅色/高亮主题图上仍读得清。
                 纱/玻璃就是页面底色加 alpha：没有背景图时压在同色底上等于原色，视觉与旧版一致。
@@ -49,7 +54,6 @@
                         <GradientStop Color="#00000000" Offset="1" />
                     </LinearGradientBrush>
                     <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#B31B1B1F" />
-                    <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#991B1B1F" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FF27272C" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#D927272C" />
                     <SolidColorBrush x:Key="PdxCardStrokeBrush" Color="#33FFFFFF" />
@@ -86,7 +90,6 @@
                         <GradientStop Color="#00FFFFFF" Offset="1" />
                     </LinearGradientBrush>
                     <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#B3F3F3F3" />
-                    <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#99FFFFFF" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FFF7F7F7" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#D9F7F7F7" />
                     <SolidColorBrush x:Key="PdxCardStrokeBrush" Color="#22000000" />
@@ -116,7 +119,6 @@
                     <SolidColorBrush x:Key="PdxWindowScrimBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxTopScrimBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#FF000000" />
-                    <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxCardStrokeBrush" Color="#FFFFFFFF" />

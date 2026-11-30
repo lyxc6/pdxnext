@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:svc="using:PdxLauncher.App.Services"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         「MCP 访问密钥」子页：新建 / 编辑共用。

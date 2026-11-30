@@ -3973,6 +3973,15 @@ Continue?</value>
   <data name="SettingsInterfaceModEditorPaneOn" xml:space="preserve">
     <value>Left pane shown</value>
   </data>
+  <data name="SettingsInterfacePageVeil" xml:space="preserve">
+    <value>Page background veil</value>
+  </data>
+  <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
+    <value>When off, content pages show the game background directly; high contrast always keeps the veil.</value>
+  </data>
+  <data name="SettingsInterfacePageVeilName" xml:space="preserve">
+    <value>Page background veil</value>
+  </data>
   <data name="SettingsAdvancedModEditorNav" xml:space="preserve">
     <value>Show Mod Editor menu entry</value>
   </data>
@@ -4044,6 +4053,12 @@ Continue?</value>
   </data>
   <data name="SettingsInterfaceStatusBackground" xml:space="preserve">
     <value>Background layout set to "{0}" and applied immediately</value>
+  </data>
+  <data name="SettingsInterfaceStatusPageVeilOff" xml:space="preserve">
+    <value>Page background veil turned off</value>
+  </data>
+  <data name="SettingsInterfaceStatusPageVeilOn" xml:space="preserve">
+    <value>Page background veil turned on</value>
   </data>
   <data name="SettingsInterfaceStatusLanguage" xml:space="preserve">
     <value>Language switched to "{0}"; DLC descriptions use it from the next load</value>

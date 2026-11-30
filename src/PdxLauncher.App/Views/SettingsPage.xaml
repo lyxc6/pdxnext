@@ -9,7 +9,7 @@
     xmlns:svc="using:PdxLauncher.App.Services"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
     NavigationCacheMode="Required"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <Page.Resources>
         <!-- 小标题下方/卡片下方的说明文字，统一走这一个样式（原来是 4 行内联属性 × 8 处）。 -->
@@ -333,6 +333,21 @@
                                       DisplayMemberPath="Title"
                                       SelectedItem="{x:Bind ViewModel.SelectedBackgroundDisplayMode, Mode=TwoWay}"
                                       ToolTipService.ToolTip="{x:Bind ViewModel.SelectedBackgroundDisplayMode.Description, Mode=OneWay}" />
+                        </ct:SettingsCard>
+
+                        <ct:SettingsCard Header="{x:Bind L.SettingsInterfacePageVeil, Mode=OneWay}"
+                                         Description="{x:Bind L.SettingsInterfacePageVeilDesc, Mode=OneWay}"
+                                         HorizontalAlignment="Stretch"
+                                         Background="{ThemeResource PdxCardBackgroundBrush}"
+                                         BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                                         BorderThickness="1"
+                                         CornerRadius="8"
+                                         MinHeight="56"
+                                         Padding="16,12"
+                                         IsClickEnabled="False">
+                            <ToggleSwitch MinWidth="0" AutomationProperties.AutomationId="tglPageVeil"
+                                          AutomationProperties.Name="{x:Bind L.SettingsInterfacePageVeilName, Mode=OneWay}"
+                                          IsOn="{x:Bind ViewModel.PageVeilEnabled, Mode=TwoWay}" />
                         </ct:SettingsCard>
 
                         <ct:SettingsCard Header="{x:Bind L.SettingsInterfaceModThumbnailSize, Mode=OneWay}"

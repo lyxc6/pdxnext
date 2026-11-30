@@ -20,6 +20,8 @@ using Windows.System;
 /// </summary>
 public sealed partial class AccountPage : Page
 {
+    private const double ContentColumnMaxWidth = 880;
+
     private readonly AccountViewModel _viewModel;
     private readonly GlobalBusyBinding _globalBusyBinding;
 
@@ -64,6 +66,7 @@ public sealed partial class AccountPage : Page
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
+        UpdateContentColumnWidth(accountScroller.ViewportWidth);
         RefreshAccountPanels();
     }
 
@@ -93,6 +96,23 @@ public sealed partial class AccountPage : Page
     }
 
     // ------------------------------------------------------------ 控件事件
+
+    private void OnAccountScrollerSizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateContentColumnWidth(e.NewSize.Width);
+
+    /// <summary>
+    /// 内容列随视口收缩，宽屏锁在 880 DIP。ScrollViewer 的横向内容如果按无限宽测量，
+    /// 卡片右内边距会被推到视口外；这里用当次 SizeChanged 的宽度钳制，避免读到旧 ActualWidth。
+    /// </summary>
+    private void UpdateContentColumnWidth(double viewportWidth)
+    {
+        if (double.IsNaN(viewportWidth) || viewportWidth <= 0)
+        {
+            return;
+        }
+
+        accountContentColumn.Width = Math.Min(ContentColumnMaxWidth, viewportWidth);
+    }
 
     private async void OnAccountSignInClick(object sender, RoutedEventArgs e) => await SignInAsync();
 

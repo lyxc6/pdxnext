@@ -280,6 +280,11 @@
     <Compile Include="..\..\src\PdxLauncher.App\Services\HomeButtonStylePolicy.cs" Link="Linked\HomeButtonStylePolicy.cs" />
     <Compile Include="..\..\src\PdxLauncher.App\Services\HomeThemePolicy.cs" Link="Linked\HomeThemePolicy.cs" />
     <!--
+      页面纱颜色决策：高对比度优先、开关其次、深浅主题最后。纯函数，能原样链接；
+      判据错了的表现是高对比度下页面变透明，由 SettingsChecks 直接测九种组合。
+    -->
+    <Compile Include="..\..\src\PdxLauncher.App\Services\PageVeilPolicy.cs" Link="Linked\PageVeilPolicy.cs" />
+    <!--
       主页公告轮播的显示规则：单卡不显示箭头/进度点，多卡才轮播。纯函数，能原样链接；
       判据错了的表现是「一张卡也出现进度点」或「多卡永远停在第一张」，由 HomeNewsCarouselChecks 钉住。
     -->

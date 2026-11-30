@@ -8,7 +8,7 @@
     xmlns:tv="using:TextViewControl"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <Page.Resources>
         <!-- 与设置页同一套说明文字样式，保证两个诊断型页面看起来是一家人。 -->
