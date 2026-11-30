@@ -6306,6 +6306,69 @@
   <data name="ModstudioMcpDraftOutdated" xml:space="preserve">
     <value>AI 草稿早于上次上传，已忽略</value>
   </data>
+  <data name="McpGuideTitle" xml:space="preserve">
+    <value>MCP 新手引导</value>
+  </data>
+  <data name="McpGuideSubtitle" xml:space="preserve">
+    <value>按五步把 PdxNext 连接到 AI 客户端。无需编辑代码，也不需要手动寻找程序路径。</value>
+  </data>
+  <data name="McpGuideStepService" xml:space="preserve">
+    <value>1. 确认 MCP 服务已开启</value>
+  </data>
+  <data name="McpGuideServiceBody" xml:space="preserve">
+    <value>下面两个路径由启动器自动填入。MCP 程序必须存在，并且设置页里的总开关必须开启。</value>
+  </data>
+  <data name="McpGuideServiceEnabled" xml:space="preserve">
+    <value>服务已开启，可以继续。</value>
+  </data>
+  <data name="McpGuideServiceDisabled" xml:space="preserve">
+    <value>服务当前关闭。请返回设置 → MCP 打开“启用 MCP 服务”。</value>
+  </data>
+  <data name="McpGuideStepClient" xml:space="preserve">
+    <value>2. 选择你的 AI 客户端</value>
+  </data>
+  <data name="McpGuideClientBody" xml:space="preserve">
+    <value>选择客户端后，页面会显示对应的配置文件位置。用户级配置对所有项目生效；项目级配置只对当前项目生效。</value>
+  </data>
+  <data name="McpGuideConfigPath" xml:space="preserve">
+    <value>推荐落盘位置（用户级；项目级可选）：</value>
+  </data>
+  <data name="McpGuideStepAuth" xml:space="preserve">
+    <value>3. 选择只读还是授权密钥</value>
+  </data>
+  <data name="McpGuideAuthReadOnly" xml:space="preserve">
+    <value>只读：不创建密钥，AI 只能查看游戏、Mod、播放集和白名单设置，不能写草稿或提交变更计划。</value>
+  </data>
+  <data name="McpGuideAuthKey" xml:space="preserve">
+    <value>授权：返回设置 → MCP → 访问密钥新建密钥，按需勾选能力。新建后回到本页，即可单独复制密钥。</value>
+  </data>
+  <data name="McpGuideAuthSecurity" xml:space="preserve">
+    <value>密钥只在创建/轮换时显示一次。不要提交到 Git，也不要把包含密钥的配置发给别人。</value>
+  </data>
+  <data name="McpGuideStepConfig" xml:space="preserve">
+    <value>4. 复制配置，必要时再复制密钥</value>
+  </data>
+  <data name="McpGuideConfigBody" xml:space="preserve">
+    <value>复制配置片段，合并到所选客户端的配置文件。配置使用 ${PDXNEXT_MCP_ACCESS_KEY} 占位；授权模式下再把密钥粘贴到 env 的 PDXNEXT_MCP_ACCESS_KEY 字段。</value>
+  </data>
+  <data name="McpGuideCopyKey" xml:space="preserve">
+    <value>复制密钥</value>
+  </data>
+  <data name="McpGuideConfigFormat" xml:space="preserve">
+    <value>Codex 使用 TOML，其它客户端使用 JSON。不要覆盖已有配置，只合并 pdxnext 服务器项。</value>
+  </data>
+  <data name="McpGuideStepVerify" xml:space="preserve">
+    <value>5. 重启客户端并验证</value>
+  </data>
+  <data name="McpGuideRestartHint" xml:space="preserve">
+    <value>保存配置后完全退出并重新打开 AI 客户端，让它重新启动 PdxLauncher.Mcp.exe。</value>
+  </data>
+  <data name="McpGuideVerifyBody" xml:space="preserve">
+    <value>对 AI 说：“列出 PdxNext 的游戏”。它应调用 list_games 并返回游戏列表。然后可继续问 Mod、播放集或上传草稿。</value>
+  </data>
+  <data name="McpGuideTroubleshoot" xml:space="preserve">
+    <value>如果工具列表为空：检查总开关、程序路径、数据根和密钥是否有效。修改权限或关闭总开关后，下一次调用立即生效；客户端仍显示旧列表时重启一次。</value>
+  </data>
   <data name="ModstudioMcpDocsTitle" xml:space="preserve">
     <value>用 AI 编辑上传内容（MCP）</value>
   </data>
@@ -6316,13 +6379,13 @@
     <value>一句话安装</value>
   </data>
   <data name="ModstudioMcpQuickInstallHint" xml:space="preserve">
-    <value>把下面这句话复制给 AI 客户端（Claude Desktop / Cursor），它会帮你写入配置并验证。</value>
+    <value>把下面这句话复制给 AI 客户端，它会按当前程序路径生成只读配置并验证。需要写入时请先创建访问密钥。</value>
   </data>
   <data name="ModstudioMcpQuickInstallPrompt" xml:space="preserve">
     <value>请把 PdxNext 的 MCP 服务接入当前客户端：
 名称 pdxnext，命令 "{0}"，
-参数 "--data-root" "{1}" "--enabled" "{2}" "--draft-write" "{3}"；
-接入后调用 list_games 验证。</value>
+参数 "--data-root" "{1}" "--enabled" "{2}" "--legacy-read-only" "true"；
+接入后调用 list_games 验证。不要添加 --draft-write。</value>
   </data>
   <data name="ModstudioMcpFlowTitle" xml:space="preserve">
     <value>使用流程</value>
@@ -6335,6 +6398,12 @@
   </data>
   <data name="ModstudioMcpManualConfigTitle" xml:space="preserve">
     <value>手动配置（JSON）</value>
+  </data>
+  <data name="ModstudioMcpManualConfigJson" xml:space="preserve">
+    <value>手动配置（JSON）</value>
+  </data>
+  <data name="ModstudioMcpManualConfigToml" xml:space="preserve">
+    <value>手动配置（TOML）</value>
   </data>
   <data name="ModstudioMcpDevPathNote" xml:space="preserve">
     <value>路径按当前程序目录自动生成：dev 版指向 bin 输出（清理/重建后重新复制即可），安装版指向安装目录。</value>

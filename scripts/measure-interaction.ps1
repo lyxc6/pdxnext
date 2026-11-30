@@ -7,7 +7,7 @@
     采集精确的 WinUI 3 ETW 帧事件与热点分析，并输出机器与人工均可读的性能指标报告。
 
 .PARAMETER Scenario
-    测量场景：Navigation（导航切页）、Scroll（长列表滚动）、All（全量综合）、Custom（自定义）。
+    测量场景：Navigation（导航切页）、Scroll（长列表滚动）、All（全量综合）、Custom（自定义）、Mcp（MCP 新手引导）。
 
 .PARAMETER Page
     滚动场景的目标页面：Achievements（默认）、Mods、ModLibrary、Saves。
@@ -42,7 +42,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Navigation', 'Scroll', 'All', 'Custom')]
+    [ValidateSet('Navigation', 'Scroll', 'All', 'Custom', 'Mcp')]
     [string]$Scenario = 'Navigation',
 
     [ValidateSet('Achievements', 'Mods', 'ModLibrary', 'Saves')]
@@ -99,9 +99,15 @@ if ($TargetPid -eq 0) {
     }
 
     # 检查是否已有实例存活
-    $pids = & pwsh -NoProfile -ExecutionPolicy Bypass -File $procHelper -Action pids -Exe $ExePath
-    if ($pids -and $pids.Count -gt 0 -and $NoRestart) {
-        $TargetPid = [int]$pids[0]
+    $statusOutput = & pwsh -NoProfile -ExecutionPolicy Bypass -File $procHelper -Action status -Exe $ExePath
+    $localPids = @()
+    foreach ($line in $statusOutput) {
+        if ($line -match '^LOCAL_PIDS=(?<pids>.*)$' -and $Matches['pids']) {
+            $localPids = @($Matches['pids'] -split ',' | ForEach-Object { [int]$_ })
+        }
+    }
+    if ($localPids.Count -gt 0 -and $NoRestart) {
+        $TargetPid = $localPids[0]
         Write-Host "复用已存活实例 PID: $TargetPid" -ForegroundColor Cyan
     } else {
         Write-Host "正在启动目标应用: $ExePath" -ForegroundColor Cyan
@@ -137,7 +143,7 @@ $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 
 # 5. 启动 ETW 性能追踪
 Write-Host "启动 ETW 性能录制 (时长上限: ${DurationSeconds}s, 输出: $OutputDir)..." -ForegroundColor Cyan
-$startRaw = winapp perf start -a $TargetPid --output $OutputDir --duration-sec $DurationSeconds --json
+$startRaw = winapp perf start -a $TargetPid --output $OutputDir --duration-sec $DurationSeconds --max-size-mib 1024 --json
 $startObj = $startRaw | ConvertFrom-Json
 $captureId = $startObj.id
 if (-not $captureId) {
@@ -209,6 +215,37 @@ try {
         Start-Sleep -Seconds 2
     }
 
+    if ($Scenario -eq 'Mcp') {
+        Write-Host "[场景: MCP 新手引导] 设置 → MCP → 新手页 → 返回..." -ForegroundColor Yellow
+        winapp perf mark $captureId --name "mcp-settings-start" | Out-Null
+        winapp ui invoke navSettings -a $TargetPid | Out-Null
+        Start-Sleep -Milliseconds 800
+        winapp ui invoke navSettingsMcp -a $TargetPid | Out-Null
+        Start-Sleep -Seconds 2
+        winapp perf mark $captureId --name "mcp-settings-end" | Out-Null
+
+        winapp perf mark $captureId --name "mcp-guide-open-start" | Out-Null
+        winapp ui invoke btnOpenMcpGuide -a $TargetPid | Out-Null
+        Start-Sleep -Seconds 2
+        winapp perf mark $captureId --name "mcp-guide-open-end" | Out-Null
+
+        winapp perf mark $captureId --name "mcp-guide-scroll-start" | Out-Null
+        for ($i = 0; $i -lt 5; $i++) {
+            winapp ui scroll scrMcpGuide -a $TargetPid --direction down 2>&1 | Out-Null
+            Start-Sleep -Milliseconds 400
+        }
+        for ($i = 0; $i -lt 5; $i++) {
+            winapp ui scroll scrMcpGuide -a $TargetPid --direction up 2 2>&1 | Out-Null
+            Start-Sleep -Milliseconds 400
+        }
+        winapp perf mark $captureId --name "mcp-guide-scroll-end" | Out-Null
+
+        winapp perf mark $captureId --name "mcp-guide-close-start" | Out-Null
+        winapp ui invoke btnMcpGuideBack -a $TargetPid | Out-Null
+        Start-Sleep -Seconds 2
+        winapp perf mark $captureId --name "mcp-guide-close-end" | Out-Null
+    }
+
     if ($Scenario -eq 'Custom') {
         Write-Host "[场景: 自定义] 触发控件: $Selector..." -ForegroundColor Yellow
         winapp perf mark $captureId --name "custom-start" | Out-Null
@@ -267,20 +304,37 @@ $p95Frame = 0.0
 $totalFrames = 0
 $longFrames = 0
 
+$frameRow = $null
 if ($summary.frames) {
     $maxFrame = [double]$summary.frames.maxMs
     $p95Frame = [double]$summary.frames.p95Ms
     $totalFrames = [int]$summary.frames.total
     $longFrames = [int]$summary.frames.longFrames
+    $maxFrameText = "$([math]::Round($maxFrame, 1))"
+    $p95FrameText = "$([math]::Round($p95Frame, 1))"
+} else {
+    # winapp 0.8 把帧指标放进了 summary.rows 的 phase:Frame 行。
+    $frameRow = @($summary.rows | Where-Object { $_.name -eq 'Frame' -and $_.kind -eq 'phase' } | Select-Object -First 1)
+    if ($frameRow) {
+        $maxFrame = [double]$frameRow.maxMs
+        $p95Frame = [double]$frameRow.p95Ms
+        $totalFrames = [int]$frameRow.count
+        $longFrames = @($summary.rows | Where-Object { $_.name -eq 'Frame' }).Count
+        $maxFrameText = "$([math]::Round($maxFrame, 1))"
+        $p95FrameText = "$([math]::Round($p95Frame, 1))"
+    } else {
+        $maxFrameText = 'n/a'
+        $p95FrameText = 'n/a'
+    }
 }
 
-$maxVerdict = if ($maxFrame -le 500) { "[PASS]" } elseif ($maxFrame -le 800) { "[WARN]" } else { "[FAIL] (>800ms)" }
-$p95Verdict = if ($p95Frame -le 33.3) { "[PASS]" } elseif ($p95Frame -le 50.0) { "[WARN]" } else { "[FAIL] (>50ms)" }
+$maxVerdict = if ([string]::IsNullOrEmpty($maxFrameText)) { '[N/A]' } elseif ($maxFrame -le 500) { "[PASS]" } elseif ($maxFrame -le 800) { "[WARN]" } else { "[FAIL] (>800ms)" }
+$p95Verdict = if ([string]::IsNullOrEmpty($p95FrameText)) { '[N/A]' } elseif ($p95Frame -le 33.3) { "[PASS]" } elseif ($p95Frame -le 50.0) { "[WARN]" } else { "[FAIL] (>50ms)" }
 
 [void]$report.AppendLine("| 总帧数 (Total Frames) | $totalFrames | — | [INFO] |")
 [void]$report.AppendLine("| 长帧数 (>16.6ms) | $longFrames | — | [INFO] |")
-[void]$report.AppendLine("| 最大单帧耗时 (Max Frame) | **$([math]::Round($maxFrame, 1)) ms** | ≤ 500.0 ms | $maxVerdict |")
-[void]$report.AppendLine("| 帧时间 p95 (P95 Frame) | **$([math]::Round($p95Frame, 1)) ms** | ≤ 33.3 ms (30fps) | $p95Verdict |")
+[void]$report.AppendLine("| 最大单帧耗时 (Max Frame) | **$maxFrameText ms** | ≤ 500.0 ms | $maxVerdict |")
+[void]$report.AppendLine("| 帧时间 p95 (P95 Frame) | **$p95FrameText ms** | ≤ 33.3 ms (30fps) | $p95Verdict |")
 
 $gcCount = if ($gc -and $gc.intervals) { $gc.intervals.Count } else { 0 }
 [void]$report.AppendLine("| 录制期间 GC 触发数 | $gcCount 次 | 低频无尖峰 | [INFO] |")
@@ -314,6 +368,13 @@ if ($elements.items) {
         $elName = $el.name
         $elTotal = "$([math]::Round([double]$el.totalMs, 1)) ms"
         $elDetail = if ($el.generateItemsMs) { "GenerateItems: $([math]::Round([double]$el.generateItemsMs, 1)) ms" } else { "Measure/Arrange: $([math]::Round([double]$el.layoutMs, 1)) ms" }
+        [void]$report.AppendLine("| $elName | $elTotal | $elDetail |")
+    }
+} elseif ($elements.rows) {
+    foreach ($el in ($elements.rows | Select-Object -First 6)) {
+        $elName = $el.name
+        $elTotal = "$([math]::Round([double]$el.inclusiveMs, 1)) ms"
+        $elDetail = "count: $($el.count)，max: $([math]::Round([double]$el.maxMs, 1)) ms"
         [void]$report.AppendLine("| $elName | $elTotal | $elDetail |")
     }
 } else {

@@ -46,11 +46,13 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
     public IReadOnlyList<McpToolDescriptor> VisibleTools =>
         !_enabled
             ? Array.Empty<McpToolDescriptor>()
-            : _selectedKey is not null
+            : _selectedKey is null
                 ? McpToolCatalog.Tools.Where(tool =>
-                    _selectedKey.Key.CapabilityList.Any(capability =>
+                    McpCapabilityCatalog.ReadOnly.Any(capability =>
                         McpCapabilityCatalog.AllowsTool(capability, tool.Name))).ToArray()
-                : McpToolCatalog.Tools;
+                : McpToolCatalog.Tools.Where(tool =>
+                    _selectedKey.Key.CapabilityList.Any(capability =>
+                        McpCapabilityCatalog.AllowsTool(capability, tool.Name))).ToArray();
 
     /// <summary>「共 N 个 / 当前暴露 M 个」的口径以目录为唯一事实源。</summary>
     public string ToolCountText =>
@@ -58,6 +60,17 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
 
     /// <summary>密钥列表由设置页在打开 MCP 分节时注入。</summary>
     public IReadOnlyList<McpAccessKey> AccessKeys { get; private set; } = [];
+
+    public IReadOnlyList<McpClientDescriptor> Clients { get; } = McpClientCatalog.All;
+
+    public McpClientDescriptor SelectedClient =>
+        Clients[Math.Clamp(ClientKindSelector.SelectedIndex, 0, Clients.Count - 1)];
+
+    public bool HasSelectedKey => _selectedKey is not null;
+
+    public string ManualConfigTitle => SelectedClient.Format == McpClientConfigFormat.Toml
+        ? L.ModstudioMcpManualConfigToml
+        : L.ModstudioMcpManualConfigJson;
 
     /// <summary>填入当前程序的 MCP 路径、数据根和自动生成的配置。</summary>
     /// <param name="exePath">当前程序目录下的 PdxLauncher.Mcp.exe。</param>
@@ -101,9 +114,12 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
             enabled,
             key,
             raw);
+        ClientConfigPathText.Text = McpClientCatalog.Find(client)?.UserConfigPath ?? string.Empty;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(VisibleTools)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolCountText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessKeys)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasSelectedKey)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ManualConfigTitle)));
     }
 
     public McpCreatedAccessKey? SelectedKey => _selectedKey;
@@ -113,7 +129,7 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
     {
         UpdateConfiguration(
             accessKeys,
-            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, 4),
+            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, Clients.Count - 1),
             key,
             _enabled,
             _readOnlyHint);
@@ -137,8 +153,7 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
             Keys.ModstudioMcpQuickInstallPrompt,
             _exePath,
             _dataRoot,
-            enabled ? "true" : "false",
-            readOnlyHint ? "true" : "false");
+            enabled ? "true" : "false");
         FlowTextBlock.Text = enabled
             ? readOnlyHint
                 ? localizer.McpFlowReadOnly
@@ -147,7 +162,7 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
         ExePathText.Text = _exePath;
         UpdateConfiguration(
             AccessKeys,
-            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, 4),
+            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, Clients.Count - 1),
             _selectedKey,
             enabled,
             readOnlyHint);
@@ -162,7 +177,7 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
 
         UpdateConfiguration(
             AccessKeys,
-            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, 4),
+            (McpClientKind)Math.Clamp(ClientKindSelector.SelectedIndex, 0, Clients.Count - 1),
             _selectedKey,
             _enabled,
             _readOnlyHint);
@@ -183,6 +198,17 @@ public sealed partial class McpDocsContent : UserControl, INotifyPropertyChanged
     private void OnCopyConfigClick(object sender, RoutedEventArgs e)
     {
         CopyToClipboard(ConfigBox.Text);
+        ConfigCopiedText.Text = L.ModstudioMcpDocsCopied;
+    }
+
+    private void OnCopyKeyClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedKey is null)
+        {
+            return;
+        }
+
+        CopyToClipboard(_selectedKey.RawToken);
         ConfigCopiedText.Text = L.ModstudioMcpDocsCopied;
     }
 

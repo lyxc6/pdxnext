@@ -61,6 +61,9 @@ public sealed class NavigationService
     /// <summary>「MCP 访问密钥」子页的导航 Tag（不是左栏菜单项）。</summary>
     public const string McpKeyEditorTag = "mcpkeyeditor";
 
+    /// <summary>「MCP 新手引导」子页的导航 Tag（不是左栏菜单项）。</summary>
+    public const string McpGuideTag = "mcpguide";
+
     /// <summary>「性能与日志」页的导航 Tag。</summary>
     public const string DiagnosticsTag = "diagnostics";
 
@@ -85,6 +88,7 @@ public sealed class NavigationService
         [AccountTag] = "PdxLauncher.App.Views.AccountPage",
         [SettingsTag] = "PdxLauncher.App.Views.SettingsPage",
         [McpKeyEditorTag] = "PdxLauncher.App.Views.McpKeyEditorPage",
+        [McpGuideTag] = "PdxLauncher.App.Views.McpGuidePage",
         [DiagnosticsTag] = "PdxLauncher.App.Views.DiagnosticsPage",
         [CrashAnalysisTag] = "PdxLauncher.App.Views.CrashAnalysisPage",
     };

@@ -34,6 +34,12 @@ public sealed class McpAccessKeyStore
         IReadOnlyList<string> capabilities,
         DateTimeOffset? expiresUtc)
     {
+        var normalizedCapabilities = NormalizeCapabilities(capabilities);
+        if (normalizedCapabilities.Length == 0)
+        {
+            throw new ArgumentException("访问密钥至少需要一项能力", nameof(capabilities));
+        }
+
         var id = Guid.NewGuid().ToString("N");
         var secret = CreateSecret();
         var token = TokenPrefix + id + "_" + secret;
@@ -42,7 +48,7 @@ public sealed class McpAccessKeyStore
             NormalizeName(displayName),
             TokenPrefix + id[..8],
             true,
-            NormalizeCapabilities(capabilities),
+            normalizedCapabilities,
             expiresUtc,
             DateTimeOffset.UtcNow,
             null);
@@ -139,8 +145,11 @@ public sealed class McpAccessKeyStore
     public bool SetEnabled(string id, bool enabled) =>
         UpdateField(id, "enabled", enabled ? 1 : 0);
 
-    public bool UpdateCapabilities(string id, IReadOnlyList<string> capabilities) =>
-        UpdateField(id, "allowed_tools", NormalizeCapabilities(capabilities));
+    public bool UpdateCapabilities(string id, IReadOnlyList<string> capabilities)
+    {
+        var normalized = NormalizeCapabilities(capabilities);
+        return normalized.Length > 0 && UpdateField(id, "allowed_tools", normalized);
+    }
 
     public bool UpdateExpiry(string id, DateTimeOffset? expiresUtc) =>
         UpdateField(id, "expires_utc", expiresUtc?.ToUnixTimeMilliseconds());

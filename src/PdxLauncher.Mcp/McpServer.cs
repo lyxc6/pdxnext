@@ -29,8 +29,7 @@ internal sealed class McpServer
     private readonly McpTools _tools;
     private readonly IAppLogger _logger;
     private readonly McpCallHistoryStore? _history;
-    private readonly McpAuthorizedKey? _authorizedKey;
-    private readonly McpAccessState _accessState;
+    private readonly McpRuntimeAuthorization _authorization;
 
     public McpServer(
         TextReader input,
@@ -38,23 +37,17 @@ internal sealed class McpServer
         TextWriter error,
         McpTools tools,
         IAppLogger logger,
-        bool enabled = true,
-        McpCallHistoryStore? history = null,
-        McpAuthorizedKey? authorizedKey = null,
-        McpAccessState accessState = McpAccessState.Legacy)
+        McpRuntimeAuthorization authorization,
+        McpCallHistoryStore? history = null)
     {
         _input = input ?? throw new ArgumentNullException(nameof(input));
         _output = output ?? throw new ArgumentNullException(nameof(output));
         _error = error ?? throw new ArgumentNullException(nameof(error));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _enabled = enabled;
+        _authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
         _history = history;
-        _authorizedKey = authorizedKey;
-        _accessState = accessState;
     }
-
-    private readonly bool _enabled;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -155,17 +148,23 @@ internal sealed class McpServer
                 return new JsonObject();
 
             case "tools/list":
-                if (!IsConnected())
+            {
+                var snapshot = _authorization.Evaluate();
+                if (!IsConnected(snapshot))
                 {
                     return new JsonObject { ["tools"] = new JsonArray() };
                 }
 
-                return new JsonObject { ["tools"] = FilterTools(_tools.ListTools()) };
+                _tools.SetAuthorizedKey(snapshot.AuthorizedKey);
+                return new JsonObject { ["tools"] = FilterTools(_tools.ListTools(), snapshot) };
+            }
 
             case "tools/call":
-                if (!IsConnected())
+            {
+                var snapshot = _authorization.Evaluate();
+                if (!IsConnected(snapshot))
                 {
-                    var rejected = _accessState == McpAccessState.Rejected;
+                    var rejected = snapshot.AccessState == McpAccessState.Rejected;
                     try
                     {
                         _history?.Record(new McpCallHistoryEntry(
@@ -175,7 +174,8 @@ internal sealed class McpServer
                             ReadToolName(parameters),
                             McpCallOutcome.ProtocolError,
                             rejected ? "AUTH_REJECTED" : "DISABLED",
-                            rejected ? "密钥无效" : "已关闭"));
+                            rejected ? "密钥无效" : "已关闭",
+                            snapshot.AuthorizedKey?.KeyId));
                     }
                     catch (Exception exception)
                     {
@@ -189,7 +189,9 @@ internal sealed class McpServer
                             : "MCP 工具已在 PdxNext 设置中关闭");
                 }
 
-                return await CallToolAsync(parameters, cancellationToken).ConfigureAwait(false);
+                _tools.SetAuthorizedKey(snapshot.AuthorizedKey);
+                return await CallToolAsync(parameters, cancellationToken, snapshot).ConfigureAwait(false);
+            }
 
             // 只声明 tools 能力；有的客户端仍会先问资源/提示，回空表比报错更兼容。
             case "resources/list":
@@ -234,7 +236,10 @@ internal sealed class McpServer
         };
     }
 
-    private async Task<JsonNode> CallToolAsync(JsonObject? parameters, CancellationToken cancellationToken)
+    private async Task<JsonNode> CallToolAsync(
+        JsonObject? parameters,
+        CancellationToken cancellationToken,
+        McpAuthorizationSnapshot snapshot)
     {
         var started = DateTimeOffset.UtcNow;
         var startedTicks = Environment.TickCount64;
@@ -254,7 +259,7 @@ internal sealed class McpServer
         var arguments = parameters["arguments"] as JsonObject ?? new JsonObject();
         try
         {
-            if (!IsToolAuthorized(name, arguments))
+            if (!IsToolAuthorized(name, arguments, snapshot))
             {
                 errorCode = "FORBIDDEN";
                 throw new McpProtocolException(-32003, "访问密钥未授权调用 " + name);
@@ -296,7 +301,7 @@ internal sealed class McpServer
         }
         finally
         {
-            RecordCall(toolName, started, startedTicks, outcome, errorCode);
+            RecordCall(toolName, started, startedTicks, outcome, errorCode, snapshot);
         }
     }
 
@@ -305,7 +310,8 @@ internal sealed class McpServer
         DateTimeOffset started,
         long startedTicks,
         McpCallOutcome outcome,
-        string? errorCode)
+        string? errorCode,
+        McpAuthorizationSnapshot snapshot)
     {
         if (_history is null)
         {
@@ -322,8 +328,8 @@ internal sealed class McpServer
                 toolName,
                 outcome,
                 errorCode,
-                PermissionModeText,
-                _authorizedKey?.KeyId));
+                PermissionModeText(snapshot),
+                snapshot.AuthorizedKey?.KeyId));
         }
         catch (Exception exception)
         {
@@ -350,24 +356,24 @@ internal sealed class McpServer
                 ? text
                 : "<invalid>";
 
-    private bool IsConnected() =>
-        _enabled
-        && _accessState != McpAccessState.Rejected
-        && (_authorizedKey is null || _authorizedKey.Capabilities.Count > 0);
+    private static bool IsConnected(McpAuthorizationSnapshot snapshot) =>
+        snapshot.Enabled
+        && snapshot.AccessState != McpAccessState.Rejected
+        && (snapshot.AuthorizedKey is null || snapshot.AuthorizedKey.Capabilities.Count > 0);
 
-    private string PermissionModeText => !_enabled
+    private static string PermissionModeText(McpAuthorizationSnapshot snapshot) => !snapshot.Enabled
         ? "已关闭"
-        : _accessState == McpAccessState.Rejected
+        : snapshot.AccessState == McpAccessState.Rejected
             ? "密钥无效"
-            : _authorizedKey is not null
-                ? _authorizedKey.AllowsAllCapabilities
+            : snapshot.AuthorizedKey is not null
+                ? snapshot.AuthorizedKey.AllowsAllCapabilities
                     ? "全部能力"
-                    : string.Join('|', _authorizedKey.Capabilities)
+                    : string.Join('|', snapshot.AuthorizedKey.Capabilities)
                 : "兼容模式（只读）";
 
-    private JsonArray FilterTools(JsonArray tools)
+    private JsonArray FilterTools(JsonArray tools, McpAuthorizationSnapshot snapshot)
     {
-        if (_authorizedKey is null)
+        if (snapshot.AuthorizedKey is null)
         {
             return tools;
         }
@@ -378,9 +384,9 @@ internal sealed class McpServer
             if (node is JsonObject tool
                 && tool["name"] is JsonValue value
                 && value.TryGetValue<string>(out var name)
-                && IsToolAuthorized(name))
+                && IsToolAuthorized(name, null, snapshot))
             {
-                filtered.Add(tool.DeepClone());
+                filtered.Add(node.DeepClone());
             }
         }
 
@@ -388,13 +394,16 @@ internal sealed class McpServer
     }
 
     /// <summary>
-    /// 带密钥时按能力过滤工具；兼容模式只暴露读取工具，写入必须由密钥显式授权。
+    /// 带密钥时按能力过滤工具；兼容模式只暴露读取工具，写入必须由密钥显式授予。
     /// 变更计划先按工具名露出，调用时再按 domain 细判，避免 AI 看到用不了的跨域计划工具。
     /// </summary>
-    private bool IsToolAuthorized(string name, JsonObject? arguments = null)
+    private static bool IsToolAuthorized(
+        string name,
+        JsonObject? arguments,
+        McpAuthorizationSnapshot snapshot)
     {
-        var authorization = _authorizedKey
-            ?? (_accessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
+        var authorization = snapshot.AuthorizedKey
+            ?? (snapshot.AccessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
         if (authorization is null)
         {
             return false;

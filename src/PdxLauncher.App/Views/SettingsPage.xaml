@@ -1792,6 +1792,33 @@
                         <TextBlock Text="{x:Bind L.SettingsSectionMcp, Mode=OneWay}"
                                    Style="{StaticResource SettingsSectionTitleStyle}" />
 
+                        <Border Padding="16"
+                                CornerRadius="8"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                                Background="{ThemeResource PdxCardBackgroundBrush}"
+                                AutomationProperties.AutomationId="cardMcpGuideEntry">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBlock Text="{x:Bind L.McpGuideTitle, Mode=OneWay}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind L.McpGuideSubtitle, Mode=OneWay}"
+                                               TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Content="{x:Bind L.McpGuideTitle, Mode=OneWay}"
+                                        Click="OnOpenMcpGuideClick"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="btnOpenMcpGuide" />
+                            </Grid>
+                        </Border>
+
                         <Border Padding="12"
                                 CornerRadius="8"
                                 BorderThickness="1"
