@@ -94,7 +94,7 @@ public static class TitleBarTheme
     }
 
     /// <summary>读系统「高对比度」开关（SPI_GETHIGHCONTRAST），不依赖 UWP 的 AccessibilitySettings。</summary>
-    private static bool IsHighContrast()
+    internal static bool IsHighContrast()
     {
         var info = new HighContrastInfo { cbSize = (uint)Marshal.SizeOf<HighContrastInfo>() };
         if (!SystemParametersInfo(SpiGetHighContrast, info.cbSize, ref info, 0))

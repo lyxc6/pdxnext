@@ -7,7 +7,7 @@
     xmlns:ct="using:CommunityToolkit.WinUI.Controls"
     xmlns:svc="using:PdxLauncher.App.Services"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         账号页：Paradox 账号的独立页面（左栏导航「账号」）。
@@ -18,13 +18,19 @@
         卡片与其它页共用 PdxCardBackgroundBrush / PdxCardStrokeBrush（不写死颜色），
         于是 Light / Dark / HighContrast 三套主题一起生效。
     -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="accountScroller"
+                  SizeChanged="OnAccountScrollerSizeChanged"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  HorizontalScrollMode="Disabled"
+                  HorizontalContentAlignment="Stretch">
         <!--
             内容列必须同时保留 MaxWidth 与实际宽度：MaxWidth 只限制大屏时的最大宽度，
             MinWidth=0 允许 StackPanel 在 NavigationView 折叠、窗口变窄时跟容器收缩。
-            旧版只有 MaxWidth + Stretch，在窄屏下内容年被推到可视区右侧，按钮/开关被裁。
+            根 ScrollViewer 关闭横向滚动，内容列宽度再由 SizeChanged 按当次视口钳制；
+            旧版只有 MaxWidth + Stretch，在窄屏下内容被推到可视区右侧，按钮/开关被裁。
         -->
-        <StackPanel Padding="24" Spacing="16" MaxWidth="880" MinWidth="0" HorizontalAlignment="Stretch">
+        <StackPanel x:Name="accountContentColumn" Padding="24" Spacing="16" MaxWidth="880" MinWidth="0" HorizontalAlignment="Stretch">
 
             <!-- 页头 -->
             <StackPanel Spacing="4">

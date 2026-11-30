@@ -1,5 +1,8 @@
 namespace PdxLauncher.Checks;
 
+using System.Text.RegularExpressions;
+
+using PdxLauncher.App.Services;
 using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Configuration;
 
@@ -24,6 +27,7 @@ public static class SettingsChecks
             CheckBrokenFile(fs, path);
             CheckDeferredFlush(fs, path);
             CheckSingleSettingsInstance();
+            CheckPageVeilResources();
         }
         finally
         {
@@ -50,6 +54,7 @@ public static class SettingsChecks
             LastSettingsSection = 4,
             McpEnabled = false,
             AlwaysOnTop = true,
+            PageVeilEnabled = true,
             ModEditorLeftPaneVisible = true,
             PdxRememberMe = true,
             ProxyMode = ProxyModes.Manual,
@@ -89,6 +94,7 @@ public static class SettingsChecks
             ChecksContext.Check("设置：MCP 总开关往返（关）", !loaded.McpEnabled);
 
             ChecksContext.Check("设置：置顶往返", loaded.AlwaysOnTop);
+            ChecksContext.Check("设置：页面背景遮罩往返（开）", loaded.PageVeilEnabled);
             ChecksContext.Check("设置：Mod 编辑页左栏显示往返（开）", loaded.ModEditorLeftPaneVisible);
             ChecksContext.Check("设置：保持登录往返", loaded.PdxRememberMe);
             ChecksContext.Equal("设置：代理模式往返", ProxyModes.Manual, loaded.ProxyMode);
@@ -115,6 +121,7 @@ public static class SettingsChecks
         var text = fs.ReadAllText(path);
         ChecksContext.Check("设置：null 字段不落盘", !text.Contains("\"lastSettingsSection\": null", StringComparison.Ordinal), text);
         ChecksContext.Check("设置：工坊搜索历史以 camelCase 落盘", text.Contains("\"workshopSearchHistory\"", StringComparison.Ordinal), text);
+        ChecksContext.Check("设置：页面背景遮罩以 camelCase 落盘", text.Contains("\"pageVeilEnabled\": true", StringComparison.Ordinal), text);
     }
 
     private static void CheckMissingFile(IFileSystem fs, string path)
@@ -130,6 +137,7 @@ public static class SettingsChecks
         ChecksContext.Equal("设置：缺文件时窗口 Y 默认 -1", -1, loaded.WindowY);
         ChecksContext.Check("设置：缺文件时没有记住的分节", loaded.LastSettingsSection is null);
         ChecksContext.Check("设置：缺文件时 Mod 编辑页左栏默认关闭", !loaded.ModEditorLeftPaneVisible);
+        ChecksContext.Check("设置：缺文件时页面背景遮罩默认关闭", !loaded.PageVeilEnabled);
         ChecksContext.Check("设置：缺文件时工坊搜索历史是空列表", loaded.WorkshopSearchHistory is { Count: 0 });
         ChecksContext.Check("设置：缺文件时不崩溃（默认语言）", loaded.UiLanguage is null or "zh-CN" or "en-US");
     }
@@ -186,6 +194,101 @@ public static class SettingsChecks
         ChecksContext.Check(
             "设置：不再二次加载设置（会覆盖代理配置）",
             !source.Contains("settingsStore.Load()", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 页面纱资源回归：只有一个全局画笔，17 个内容页必须用 StaticResource 引用同一对象，
+    /// 并覆盖「开关 × 深浅 × 高对比度」的颜色决策与设置事件链路。
+    /// </summary>
+    private static void CheckPageVeilResources()
+    {
+        var root = FindWorkspaceRoot();
+        if (root is null)
+        {
+            return;
+        }
+
+        var appXaml = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "App.xaml"));
+        ChecksContext.Equal(
+            "页面纱：全局画笔只定义一次",
+            1,
+            Regex.Matches(appXaml, "x:Key=\"PdxPageVeilBrush\"", RegexOptions.CultureInvariant).Count);
+        ChecksContext.Check(
+            "页面纱：全局画笔是 SolidColorBrush",
+            appXaml.Contains("<SolidColorBrush x:Key=\"PdxPageVeilBrush\"", StringComparison.Ordinal));
+
+        // 固定页面清单：新增页面漏配画笔时这里不会「因为文件没进集合」而误判通过。
+        var expectedPages = new[]
+        {
+            "AccountPage.xaml", "AchievementsPage.xaml", "AddModsPage.xaml", "CrashAnalysisPage.xaml",
+            "DiagnosticsPage.xaml", "DlcPage.xaml", "GameLibraryPage.xaml", "McpKeyEditorPage.xaml",
+            "ModEditorPage.xaml", "ModLibraryPage.xaml", "ModsPage.xaml", "ModStudioPage.xaml",
+            "SaveBackupsPage.xaml", "SavesPage.xaml", "SettingsPage.xaml", "WorkshopDetailPage.xaml",
+            "WorkshopPage.xaml",
+        };
+        foreach (var page in expectedPages)
+        {
+            var path = Path.Combine(root, "src", "PdxLauncher.App", "Views", page);
+            ChecksContext.Check("页面纱：页面存在 " + page, File.Exists(path));
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            var source = File.ReadAllText(path);
+            ChecksContext.Check(
+                "页面纱：StaticResource 引用 " + page,
+                Regex.IsMatch(
+                    source,
+                    "<Page[\\s\\S]*?Background=\"{StaticResource PdxPageVeilBrush}\"",
+                    RegexOptions.CultureInvariant)
+                && !source.Contains("ThemeResource PdxPageVeilBrush", StringComparison.Ordinal));
+        }
+
+        var home = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "Views", "HomePage.xaml"));
+        ChecksContext.Check(
+            "页面纱：主页保持透明例外",
+            Regex.IsMatch(home, "<Page[\\s\\S]*?Background=\"Transparent\"", RegexOptions.CultureInvariant));
+
+        // 颜色决策纯函数：高对比度优先，其次开关，最后深浅主题。
+        ChecksContext.Equal("页面纱：关 + 深色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.Resolve(false, false, PageVeilThemeKind.Dark));
+        ChecksContext.Equal("页面纱：关 + 浅色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.Resolve(false, false, PageVeilThemeKind.Light));
+        ChecksContext.Equal("页面纱：开 + 深色 = 旧版深纱", PageVeilPolicy.DarkVeil, PageVeilPolicy.Resolve(true, false, PageVeilThemeKind.Dark));
+        ChecksContext.Equal("页面纱：开 + 浅色 = 旧版白纱", PageVeilPolicy.LightVeil, PageVeilPolicy.Resolve(true, false, PageVeilThemeKind.Light));
+        ChecksContext.Equal("页面纱：高对比度 + 关仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(false, true, PageVeilThemeKind.Dark));
+        ChecksContext.Equal("页面纱：高对比度 + 开仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(true, true, PageVeilThemeKind.Light));
+
+        var viewModel = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "ViewModels", "SettingsViewModel.cs"));
+        ChecksContext.Check(
+            "页面纱：保存后广播 PageVeilChanged",
+            viewModel.Contains("afterSave: AppServices.NotifyPageVeilChanged", StringComparison.Ordinal));
+
+        var mainWindow = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "MainWindow.xaml.cs"));
+        ChecksContext.Check(
+            "页面纱：主窗口订阅 PageVeilChanged",
+            mainWindow.Contains("AppServices.PageVeilChanged += OnPageVeilChanged", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "页面纱：关窗时退订 PageVeilChanged",
+            mainWindow.Contains("AppServices.PageVeilChanged -= OnPageVeilChanged", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "页面纱：WM_SETTINGCHANGE 也会刷新",
+            mainWindow.Contains("message == 0x001A", StringComparison.Ordinal));
+    }
+
+    private static string? FindWorkspaceRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "PdxLauncher.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
     }
 
     /// <summary>读仓库里的一个源码文件；找不到返回 null（自检不因此失败）。</summary>

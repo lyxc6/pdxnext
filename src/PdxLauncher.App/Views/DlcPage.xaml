@@ -6,7 +6,7 @@
     xmlns:svc="using:PdxLauncher.App.Services"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         DLC 页：以纵向列表列出当前游戏的 DLC。

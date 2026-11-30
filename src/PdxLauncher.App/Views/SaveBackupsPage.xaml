@@ -6,7 +6,7 @@
     xmlns:svc="using:PdxLauncher.App.Services"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         「备份」子页（存档页的子页）：只管理当前游戏的备份。

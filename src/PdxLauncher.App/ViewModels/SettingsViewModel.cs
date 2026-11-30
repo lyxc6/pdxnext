@@ -1419,6 +1419,21 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             statusArgs: v => new object?[] { v.Title });
     }
 
+    /// <summary>
+    /// 内容页背景纱开关：默认关；保存后立即刷新全局主题资源，不需要重新导航。
+    /// </summary>
+    public bool PageVeilEnabled
+    {
+        get => AppServices.Settings.PageVeilEnabled;
+        set => ApplyFlag(
+            value,
+            AppServices.Settings.PageVeilEnabled,
+            v => AppServices.Settings.PageVeilEnabled = v,
+            Keys.SettingsInterfaceStatusPageVeilOn,
+            Keys.SettingsInterfaceStatusPageVeilOff,
+            afterSave: AppServices.NotifyPageVeilChanged);
+    }
+
     /// <summary>可选的 Mod 缩略图尺寸。</summary>
     public IReadOnlyList<ModThumbnailSizeOption> ModThumbnailSizeOptions => ModThumbnailSizeCatalog.All;
 

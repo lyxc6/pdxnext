@@ -7,7 +7,7 @@
     xmlns:ctl="using:PdxLauncher.App.Controls"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         Mod 创建页：左侧只列本游戏的本地 mod；右侧是详情 / 新建 / 上传三块面板。

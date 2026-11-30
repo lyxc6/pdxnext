@@ -145,6 +145,12 @@ public sealed class AppSettings
     public string? BackgroundDisplayMode { get; set; }
 
     /// <summary>
+    /// 内容页背景纱（默认关）：开启后恢复 PdxPageVeilBrush，关闭时页面直接露出整窗背景。
+    /// 高对比度主题始终保持黑色纱，不受此开关影响。
+    /// </summary>
+    public bool PageVeilEnabled { get; set; }
+
+    /// <summary>
     /// Mod 缩略图的尺寸，取值见 <see cref="ModThumbnailSizes"/>；null 视为「中」（48 像素）。
     /// 改完后 Mod 库与播放集页面在下次加载时应用。
     /// </summary>
