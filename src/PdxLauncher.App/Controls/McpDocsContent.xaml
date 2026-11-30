@@ -65,16 +65,12 @@
             <StackPanel Spacing="8">
                 <ComboBox x:Name="ClientKindSelector"
                           Header="{x:Bind L.SettingsMcpClient, Mode=OneWay}"
+                          ItemsSource="{x:Bind Clients, Mode=OneWay}"
+                          DisplayMemberPath="DisplayName"
                           SelectionChanged="OnClientKindChanged"
                           SelectedIndex="0"
                           MinWidth="200"
-                          AutomationProperties.AutomationId="cmbMcpClientKind">
-                    <ComboBoxItem Content="Claude Desktop" />
-                    <ComboBoxItem Content="Claude Code" />
-                    <ComboBoxItem Content="Codex" />
-                    <ComboBoxItem Content="Cursor" />
-                    <ComboBoxItem Content="VS Code" />
-                </ComboBox>
+                          AutomationProperties.AutomationId="cmbMcpClientKind" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE945;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     <TextBlock Text="{x:Bind L.ModstudioMcpQuickInstallTitle, Mode=OneWay}"
@@ -158,7 +154,7 @@
                   IsExpanded="False"
                   AutomationProperties.AutomationId="expModStudioMcpManualConfig">
             <Expander.Header>
-                <TextBlock Text="{x:Bind L.ModstudioMcpManualConfigTitle, Mode=OneWay}"
+                <TextBlock Text="{x:Bind ManualConfigTitle, Mode=OneWay}"
                            Style="{StaticResource BodyStrongTextBlockStyle}" />
             </Expander.Header>
             <StackPanel Padding="0,8,0,0" Spacing="8">
@@ -166,6 +162,11 @@
                            TextWrapping="Wrap"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="ClientConfigPathText"
+                           TextWrapping="Wrap"
+                           FontFamily="Consolas"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           AutomationProperties.AutomationId="txtModStudioMcpConfigPath" />
                 <TextBlock x:Name="ExePathText"
                            TextWrapping="Wrap"
                            IsTextSelectionEnabled="True"
@@ -184,6 +185,11 @@
                             Click="OnCopyConfigClick"
                             Content="{x:Bind L.CommonCopy, Mode=OneWay}"
                             AutomationProperties.AutomationId="btnModStudioMcpCopyConfig" />
+                    <Button x:Name="CopyKeyButton"
+                            Click="OnCopyKeyClick"
+                            Content="{x:Bind L.McpGuideCopyKey, Mode=OneWay}"
+                            IsEnabled="{x:Bind HasSelectedKey, Mode=OneWay}"
+                            AutomationProperties.AutomationId="btnModStudioMcpCopyKey" />
                     <TextBlock x:Name="ConfigCopiedText"
                                VerticalAlignment="Center"
                                Style="{StaticResource CaptionTextBlockStyle}"

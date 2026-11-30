@@ -11,7 +11,8 @@
 
         整窗背景（方案 B）：最底下三层是「模糊铺底 / 背景图 / 遮罩」，横跨标题栏与内容两行；
         标题栏、导航栏、页面都浮在它们上面。因此下面的 NavigationView 必须透明、
-        各页面也不能再画不透明底色（主页 Transparent，其余页用 PdxPageVeilBrush 纱）。
+        各页面也不能再画不透明底色（主页 Transparent，其余页用 PdxPageVeilBrush 纱；
+        页面纱默认关闭，可在设置里恢复，高对比度始终保持黑纱）。
         背景图与模糊铺底都用 ImageBrush 画（Image 元素控制不了 UniformToFill 的裁剪锚点，
         而 ImageBrush 的 Stretch + AlignmentX/Y 正好复刻官方 CSS 的 background-size + background-position）。
     -->

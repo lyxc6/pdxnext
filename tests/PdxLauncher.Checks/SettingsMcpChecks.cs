@@ -23,6 +23,7 @@ public static class SettingsMcpChecks
         var mcpTools = Read(root, "src", "PdxLauncher.Mcp", "McpTools.cs");
         var mcpServer = Read(root, "src", "PdxLauncher.Mcp", "McpServer.cs");
         var mcpProgram = Read(root, "src", "PdxLauncher.Mcp", "Program.cs");
+        var mcpProbe = Read(root, "src", "PdxLauncher.Core", "Mcp", "McpConnectionProbe.cs");
         var appSettings = Read(root, "src", "PdxLauncher.Core", "Configuration", "AppSettings.cs");
         var editorXaml = Read(root, "src", "PdxLauncher.App", "Views", "McpKeyEditorPage.xaml");
         var editorCode = Read(root, "src", "PdxLauncher.App", "Views", "McpKeyEditorPage.xaml.cs");
@@ -102,7 +103,7 @@ public static class SettingsMcpChecks
 
         ChecksContext.Check(
             "MCP 权限: 总开关关闭时空工具表、调用被拒",
-            mcpServer.Contains("if (!IsConnected())", StringComparison.Ordinal)
+            mcpServer.Contains("IsConnected(snapshot)", StringComparison.Ordinal)
                 && mcpServer.Contains("new JsonArray()", StringComparison.Ordinal)
                 && mcpServer.Contains("MCP 工具已在 PdxNext 设置中关闭", StringComparison.Ordinal));
         ChecksContext.Check(
@@ -117,9 +118,20 @@ public static class SettingsMcpChecks
                 && mcpProgram.Contains("SkipLegacyDraftWriteOption", StringComparison.Ordinal)
                 && mcpProgram.Contains("TryParseBoolOption", StringComparison.Ordinal));
         ChecksContext.Check(
-            "MCP 权限: 自然语言提示词带只读参数",
+            "MCP 权限: 自然语言提示词使用兼容只读参数",
             docsControlCode.Contains("Keys.ModstudioMcpQuickInstallPrompt", StringComparison.Ordinal)
-                && docsControlCode.Contains("readOnlyHint ? \"true\" : \"false\"", StringComparison.Ordinal));
+                && !docsControlCode.Contains("readOnlyHint ? \"true\" : \"false\"", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "MCP 权限: 服务端兼容模式默认只读",
+            mcpProgram.Contains("legacyReadOnly = true", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "MCP 权限: 运行中请求重新评估密钥与总开关",
+            mcpProgram.Contains("McpRuntimeAuthorization", StringComparison.Ordinal)
+                && mcpServer.Contains("_authorization.Evaluate()", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "MCP 探测: 支持一次性 token 并严格拒绝 stdout 污染",
+            mcpProbe.Contains("accessKeyToken", StringComparison.Ordinal)
+                && mcpProbe.Contains("STDOUT_NOISE", StringComparison.Ordinal));
 
         ChecksContext.Check(
             "设置 MCP: 概览状态来自真实探测而非权限文案",

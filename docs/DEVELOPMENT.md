@@ -236,6 +236,11 @@ WinUI 3 运行时需要读 XAML 编译产物（`App.xbf` / `MainWindow.xbf` / `V
 > 去掉，补全目标就取不到 `.xbf` / `.pri`，产物又会变回坏的。这也是 `publish.cmd` 先发布到默认
 > `PublishDir`、再整目录 `xcopy` 到 `dist` 的原因。
 
+MCP 宿主由 `src/PdxLauncher.App/PdxLauncher.App.csproj` 的 `CopyMcpHost` 在 Build 后复制到 App
+输出目录；`AddWinUIXamlArtifactsToPublish` 同时把 `PdxLauncher.Mcp.exe`、`.dll`、`.deps.json`、
+`.runtimeconfig.json` 补进 publish 产物。四件必须齐全，不能只拷 exe。安装器递归复制 publish payload，
+因此不需要为 MCP 单独添加 `[Files]` 条目；安装包仍排除 `data/`，不会携带用户密钥、数据库或日志。
+
 ### ⚠ 构建建议带 `-m:1`
 
 `build.cmd` / `publish.cmd` 里已经写好了。手敲命令请用：
@@ -506,6 +511,33 @@ Cities: Skylines 则是**本体根本不读任何加载文件**——它的 mod 
 悬停叠 8% 白并换成悬停文字色、按下缩到 0.85、禁用降到 55% 透明；没有主题图的游戏退回「幽灵按钮」（白 5% 底 + 官方式 2px 内嵌白高光，不额外描外边框）。
 CK3 是深炭纹理 + 米色字、Victoria 3 是紫红大理石 + 金珠边框 + 近白字、Stellaris 是暗青纯色 + 白字，切游戏即随之切换；其余控件保持系统 Fluent 样式。
 
+### MCP 架构与授权
+
+用户入口统一在 **设置 → MCP → 新手引导**，Mod 创建页不再保留 MCP 入口。新手页与设置页共用
+`McpClientCatalog` 和 `McpClientConfigGenerator`，覆盖 Claude Desktop、Claude Code、Codex、Cursor、
+VS Code、ZCode 六种客户端。程序路径取 `AppContext.BaseDirectory`，数据根取 `AppServices.DataRoot`，
+因此 dev、每用户安装和每机器安装都生成各自正确的配置，不写死安装目录。
+
+- `src/PdxLauncher.Mcp/`：独立 stdio 控制台宿主，手写按行 JSON-RPC 2.0；不启动 WinUI、不加载 Steam。
+  stdout 只允许协议消息，日志写 `<data>\logs\pdxnext-mcp.log` 或 stderr。
+- `src/PdxLauncher.Core/Mcp/`：工具与能力目录、客户端目录、运行时授权、访问密钥、调用历史、页面快照、
+  变更计划、草稿存储和播放集仓储路由。App 与 MCP 共用这些业务模型。
+- `McpClientConfigGenerator`：所有客户端默认不写原始 token；密钥参数统一为
+  `${PDXNEXT_MCP_ACCESS_KEY}`，环境变量值为 `<paste-pdxnext-access-key>`，由用户单独复制密钥替换。
+  Codex 输出 `[mcp_servers.pdxnext]` TOML；ZCode 输出 `mcp.servers.pdxnext`，用户文件是
+  `~/.zcode/cli/config.json`，项目文件是 `.zcode/config.json`，并兼容顶层 `mcpServers` 的
+  `.agents/mcp.json`。
+- 无 `--access-key` 时进入兼容模式，默认 `--legacy-read-only true`，只暴露读取和能力发现工具；
+  旧 `--draft-write` 参数仍可解析但不再作为权限来源。
+- `McpRuntimeAuthorization` 在每次 `tools/list` / `tools/call` 前重新读取 `AppSettings.McpEnabled`
+  和密钥记录。总开关、密钥启用状态、过期时间、能力修改都热更新；轮换密钥会更换 token，客户端需重新粘贴。
+- 有效密钥至少有一项能力，空能力密钥在创建和更新时都被拒绝。能力到工具按域映射，播放集计划不能
+  代替设置计划；`mcp_describe_capabilities` 对所有已认证连接开放，用于发现当前支持的作用域和写入模式。
+- MCP 只能写上传草稿或创建 `awaiting_ui_approval` 计划；实际业务写入由 App 在用户批准后执行。
+  MCP 没有发布工具，也没有直接应用计划的工具。
+
+完整安装步骤、六客户端配置、最小 smoke 和排错表见 [MCP.md](MCP.md)。
+
 ### 界面
 `TitleBar` + `NavigationView` + `Frame`，左栏页面：游戏库 / 当前游戏 / 播放集 / Mod库 / Mod创建 / 创意工坊 / DLC / 账号 / 设置。
 另外有两个不带左栏菜单项的子页：创意工坊详情页、**「添加模组」子页**（从播放集页进入，左栏选中态停在「播放集」）。
@@ -752,6 +784,7 @@ src/
     Parsing/                   :: Clausewitz 与 Valve KeyValues 解析器
     Patch/                     :: 补丁素材（内嵌 loader + cream_api.ini）、目标目录判定、打补丁 / 还原
     ModStudio/                 :: Mod 创建：描述符规则/读取/编辑、legacy 与 V3 metadata 生成、本地清单、发布记录、内嵌默认封面（Assets/）
+    Mcp/                       :: MCP 工具/能力/客户端目录、密钥与运行时授权、调用历史、页面快照、变更计划、草稿与播放集路由
   PdxLauncher.App/             :: 155 个 .cs + 18 个 .xaml，WinUI 3 层
     Assets/                    :: AppIcon.ico（9 帧 16→256）+ 8 张模板同名 PNG，全部由 tools/gen-app-icon.py 生成
     Strings/                   :: zh-CN/en-US 的 Resources.resw（文案唯一真源，见 README.md）
@@ -760,6 +793,7 @@ src/
     ViewModels/                :: VM（全部不含 Microsoft.UI.Xaml 类型）
     Controls/                  :: 自绘控件：ConfirmOverlay（全局「确认 / 取消」浮层，取消在左、确认在右）、SettingsCard、SettingsValueCard、MarkdownView、PdxWrapPanel（排不下就自动换行，WinUI 没有 WrapPanel）
     Services/                  :: AppServices 装配、ThemeApplier、BitmapLoader ...
+  PdxLauncher.Mcp/             :: 独立 stdio MCP 宿主（JSON-RPC 按行传输、工具调用、运行时授权）
   PdxLauncher.Localization.Generator/ :: Roslyn 增量源生成器：编译期读 Strings/*/Resources.resw，生成 Localizer 属性与 Keys（不落盘）
 sdk/
   pdx/                       :: 官方 PDX.SDK 四个 DLL（PDX.SDK / Contracts / Network / External），随仓提交；
@@ -768,11 +802,12 @@ docs/PDX-SDK/                :: PDX.SDK 的反编译参考（只读，不参与�
                                 ilspycmd -p --nested-directories -o docs/PDX-SDK/PDX.SDK sdk/pdx/PDX.SDK.dll
                                 （Contracts / Network 同理；生成后删掉各目录的 *.csproj）
 tests/
-  PdxLauncher.Checks/          :: 205 个检查类，纯 console 自检（无 xunit，因为离线）
+  PdxLauncher.Checks/          :: 206 个检查类，纯 console 自检（无 xunit，因为离线）
   fixtures/                    :: 抓下来的真实数据样本
 docs/
   HANDOFF.md                   :: 交接文档：已完成项 / 已知缺陷 / 下一步
   AGENT-WORKFLOW.md            :: 1.3 起的分工约定：派活模板 / 并发隔离 / 验收清单 / 文档归属
+  MCP.md                       :: MCP 新手安装、六客户端配置、密钥、只读兼容模式、smoke 与排错
   DATA-FORMATS.md              :: 所有数据格式的真机实测记录（含自有库表字典，见第 20 节）
   INSTALLER.md                 :: 安装包、双安装模式、自动更新与发版流程
   app-icon.png                 :: 应用图标接触表（深/浅底，16→256，由生成器写出）
@@ -792,7 +827,7 @@ tools/
 > 逐字节重读批处理文件，非 ASCII 字节在 cp936 等代码页下会把行边界撕开，导致偶发的
 > `'行文件:' is not recognized as an internal or external command` 之类假报错。
 
-**当前约 760 个 .cs + 22 个 .xaml**（不含 `obj/` 生成物；2026-11-15 实测：Core 367 / App 201+22 / Imaging 10 / Checks 177；之后新增 Core 的 `UpdatePackageLockedException`、Checks 的 `UpdateDownloadChecks`、`PcForensicsChecks` 与本次 `GameSessionChecks` 后 Checks 为 180；清理后新增 `ObsoleteSettingsCleanupChecks`，运行时打印的「检查类」是 **181**，其余文件是自检框架与替身）。
+检查工程目前有 **206 个检查类**；其余 `.cs` 文件是自检框架与替身。
 
 ---
 
@@ -802,7 +837,7 @@ tools/
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 ```
 
-输出 `检查类: 181，失败: 0，断言失败总数: 0` 即通过（2026-11-21 清理后实测 181 类；真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
+输出 `检查类: 206，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
 launcher-settings 解析、两套加载文件格式的写入/回读、播放集与 sqlite、Mod 库只读读取、
 Mod 创建（legacy `.mod`/`descriptor.mod` 与 V3 `.metadata/metadata.json` 生成、非法输入拒绝、本地清单合并、发布记录与发布协议参数、
 工坊发布面：可见性四档映射、1 MB 与张数上限、五种 YouTube 链接解析、30 种语言码与归一化、请求 JSON 全字段往返、旧 `public` 记录回显、内嵌默认封面的 PNG 签名与落盘一致、
@@ -845,6 +880,15 @@ csproj 的 `<ApplicationIcon>` / MainWindow 的 `AppWindow.SetIcon` / publish.cm
 以及 MyMemory 的 429：记额度耗尽与恢复时间、本进程内不再请求、恢复时间过后重新尝试，
 和「多个引擎都失败时提示里逐条列名」；还有「重试」清冷却的口径：点名的主机冷却全部解除、额度冷却与恢复时间
 原样保留、清完之后仍然能重新标记冷却。
+MCP 自检覆盖密钥哈希与一次性 token、固定时间校验、禁用/过期/轮换/删除、空能力拒绝、能力到工具的
+按域授权、兼容模式只读、总开关与密钥权限热更新、六客户端目录和配置生成不泄露原始 token、Codex TOML、
+ZCode 嵌套结构、能力发现元工具、页面快照白名单、变更计划生命周期、App 批准后执行、调用历史元数据、
+设置页入口和新手引导结构。主要检查类有 `McpAccessKeyChecks`、`McpAccessStateChecks`、
+`McpCapabilityChecks`、`McpToolCatalogChecks`、`McpPageSnapshotChecks`、`McpPageSnapshotSourceChecks`、
+`McpChangePlanChecks`、`McpChangePlanStoreChecks`、`McpChangePlanLifecycleChecks`、
+`McpChangePlanExecutorChecks`、`McpCallHistoryChecks`、`SettingsMcpChecks`、`McpGuidePageChecks`。
+只读协议 smoke 直接向 MCP 宿主发送 `initialize`、`tools/list`、`list_games`，命令见 [MCP.md](MCP.md#用-powershell-做最小-smoke)。
+
 以及界面规范：XAML / C# 里的 `Padding`、`Margin`、`Spacing`、`RowSpacing`、`ColumnSpacing` 每个分量都是 4 的倍数，`CornerRadius` 只用 0/4/8（`SpacingChecks`，规则见 §8）。
 
 ---
@@ -868,6 +912,9 @@ csproj 的 `<ApplicationIcon>` / MainWindow 的 `AppWindow.SetIcon` / publish.cm
 | 补丁清单 | `data\patch\state.json` | 同上（记录打过补丁的游戏与备份路径） |
 | 游戏安装目录的 `steam_api*.dll` / `cream_api.ini` | 各游戏安装目录 | **只在用户点「一键打补丁 / 移除补丁」时写**，原文件备份为同目录 `*_o.dll` |
 | 本启动器日志 | `data\logs\pdxnext.log` | 同上 |
+| MCP 日志 | `data\logs\pdxnext-mcp.log` | 同上；stdout 不写日志 |
+| MCP 草稿 | `data\mcp\upload-drafts\<gameId>\<mod 路径哈希>.json` | MCP 按密钥能力写入；不发布 |
+| MCP 密钥 / 调用 / 计划 | `data\pdxnext.sqlite` 的 `mcp_access_keys` / `mcp_calls` / `mcp_change_plans` | 密钥只存哈希与前缀；调用只存元数据；计划需 App 批准 |
 
 本启动器和官方启动器可以共存，随便来回切，互不影响。
 数据根目录由 `PdxDataRoot` 决定（`src/PdxLauncher.Core/Configuration/PdxDataRoot.cs`）：

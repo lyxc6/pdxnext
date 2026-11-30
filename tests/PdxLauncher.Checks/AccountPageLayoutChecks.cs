@@ -54,6 +54,8 @@ public static class AccountPageLayoutChecks
         CheckSignInCardIsSingleStep(xaml);
         CheckTogglesHaveNoOnOffText(xaml);
         CheckContentColumnStretches(xaml);
+        CheckScrollViewerConstrainsHorizontalLayout(xaml);
+        CheckViewportWidthClamp();
         CheckCardsShareBrushes(xaml);
         CheckNoHardCodedColors(xaml);
         CheckAutomationIds(xaml);
@@ -173,6 +175,10 @@ public static class AccountPageLayoutChecks
         }
 
         ChecksContext.Check(
+            "账号页: 内容列已命名，供视口宽度钳制使用",
+            match.Value.Contains("x:Name=\"accountContentColumn\"", StringComparison.Ordinal),
+            match.Value);
+        ChecksContext.Check(
             "账号页: 内容列横向撑开（HorizontalAlignment=Stretch）",
             match.Value.Contains("HorizontalAlignment=\"Stretch\"", StringComparison.Ordinal),
             match.Value);
@@ -180,6 +186,69 @@ public static class AccountPageLayoutChecks
             "账号页: 内容列允许收缩（MinWidth=0）",
             match.Value.Contains("MinWidth=\"0\"", StringComparison.Ordinal),
             match.Value);
+    }
+
+    /// <summary>
+    /// 根滚动宿主必须关闭横向滚动并把内容拉伸到视口；只给内容列写 MinWidth=0 并不够，
+    /// ScrollViewer 仍可能按无限宽测量，导致卡片右内边距被推到窗口外。
+    /// </summary>
+    private static void CheckScrollViewerConstrainsHorizontalLayout(string xaml)
+    {
+        var match = Regex.Match(xaml, "<ScrollViewer\\b[^>]*>");
+        ChecksContext.Check("账号页: 根 ScrollViewer 仍在", match.Success);
+        if (!match.Success)
+        {
+            return;
+        }
+
+        ChecksContext.Check(
+            "账号页: 滚动宿主已命名",
+            match.Value.Contains("x:Name=\"accountScroller\"", StringComparison.Ordinal),
+            match.Value);
+        ChecksContext.Check(
+            "账号页: 滚动宿主监听尺寸变化",
+            match.Value.Contains("SizeChanged=\"OnAccountScrollerSizeChanged\"", StringComparison.Ordinal),
+            match.Value);
+        ChecksContext.Check(
+            "账号页: 横向滚动条关闭",
+            match.Value.Contains("HorizontalScrollBarVisibility=\"Disabled\"", StringComparison.Ordinal),
+            match.Value);
+        ChecksContext.Check(
+            "账号页: 横向滚动模式关闭",
+            match.Value.Contains("HorizontalScrollMode=\"Disabled\"", StringComparison.Ordinal),
+            match.Value);
+        ChecksContext.Check(
+            "账号页: 横向内容拉伸到视口",
+            match.Value.Contains("HorizontalContentAlignment=\"Stretch\"", StringComparison.Ordinal),
+            match.Value);
+    }
+
+    /// <summary>尺寸回调必须用当次新宽度钳制内容列，不能只依赖 XAML 的 MaxWidth。</summary>
+    private static void CheckViewportWidthClamp()
+    {
+        var root = FindWorkspaceRoot();
+        var codePath = Path.Combine(root, "src", "PdxLauncher.App", "Views", "AccountPage.xaml.cs");
+        if (!ChecksContext.Check("账号页: AccountPage.xaml.cs 存在", File.Exists(codePath), codePath))
+        {
+            return;
+        }
+
+        var code = File.ReadAllText(codePath);
+        ChecksContext.Check(
+            "账号页: 内容列最大宽度常量仍为 880",
+            code.Contains("private const double ContentColumnMaxWidth = 880;", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "账号页: Loaded 时先按当前视口更新宽度",
+            code.Contains("UpdateContentColumnWidth(accountScroller.ViewportWidth);", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "账号页: SizeChanged 使用当次 NewSize 宽度",
+            code.Contains("UpdateContentColumnWidth(e.NewSize.Width)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "账号页: 内容列宽度受视口与 880 上限钳制",
+            code.Contains("Math.Min(ContentColumnMaxWidth, viewportWidth)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "账号页: 忽略 NaN 与非正视口宽度",
+            code.Contains("double.IsNaN(viewportWidth) || viewportWidth <= 0", StringComparison.Ordinal));
     }
 
     private static void CheckCardsShareBrushes(string xaml)

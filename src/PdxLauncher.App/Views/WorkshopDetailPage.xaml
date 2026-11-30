@@ -6,7 +6,7 @@
     xmlns:ctl="using:PdxLauncher.App.Controls"
     xmlns:svc="using:PdxLauncher.App.Services"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         创意工坊 mod 详情子页：从列表点一行进来，整页滚动显示完整内容。

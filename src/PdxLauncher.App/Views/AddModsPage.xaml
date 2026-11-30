@@ -6,7 +6,7 @@
     xmlns:controls="using:PdxLauncher.App.Controls"
     xmlns:svc="using:PdxLauncher.App.Services"
     xmlns:vm="using:PdxLauncher.App.ViewModels"
-    Background="{ThemeResource PdxPageVeilBrush}">
+    Background="{StaticResource PdxPageVeilBrush}">
 
     <!--
         「添加模组」子页：从 mod 库里挑还没进当前播放集的 mod，多选后交回播放集页。

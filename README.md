@@ -92,6 +92,11 @@ PdxNext 是一个用 **WinUI 3 / .NET 11** 写的原生 Paradox 游戏启动器�
 - 代理支持直连 / 跟随系统 / 手动三档，改完立即生效。
 - 联网请求按站点限速并缓存结果，断网时优先用旧副本。
 
+### AI 助手（MCP）
+
+- 入口：**设置 → MCP → 新手引导**，支持 Claude Desktop、Claude Code、Codex、Cursor、VS Code、ZCode。
+- 按客户端生成配置，默认不包含原始密钥；无密钥兼容模式只读，写入能力由独立访问密钥控制。安装与验证见 [docs/MCP.md](docs/MCP.md)。
+
 ## 截图
 
 <p align="center">
@@ -136,7 +141,7 @@ start.cmd
 - 需要 .NET SDK 11 与 Windows 10/11 SDK；Windows App SDK 以自包含方式随包，无需单独安装。
 - 仓库的 `NuGet.config` 清空了默认源、按全离线构建，依赖必须已在本机 NuGet 缓存中，细节见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 - 产物在 `bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\`，**分发时要整个目录一起拷**，只拷 exe 会起不来。
-- 自检程序 `tests/PdxLauncher.Checks` 覆盖 205 个检查类；CI 见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+- 自检程序 `tests/PdxLauncher.Checks` 覆盖 206 个检查类；CI 见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
 
 ## 兼容性
 
@@ -153,6 +158,7 @@ start.cmd
 | 文档 | 内容 |
 | --- | --- |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 构建、离线依赖、安装包与自动更新、实现细节、目录结构、自检、数据隔离、完整限制与排错 |
+| [docs/MCP.md](docs/MCP.md) | MCP 新手安装：六客户端配置、访问密钥、只读兼容模式、验证与排错 |
 | [docs/DATA-FORMATS.md](docs/DATA-FORMATS.md) | 各类数据格式的真机实测记录（加载文件、描述符、sqlite 表结构等） |
 | [docs/INSTALLER.md](docs/INSTALLER.md) | 安装包、自动更新与发布流程 |
 | [docs/UI-SPACING.md](docs/UI-SPACING.md) | UI 间距规范：4px 网格、官方常用值、检查器与历史映射 |

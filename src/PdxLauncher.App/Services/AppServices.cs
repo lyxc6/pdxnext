@@ -266,6 +266,16 @@ public static class AppServices
         BackgroundDisplayChanged?.Invoke(null, EventArgs.Empty);
 
     /// <summary>
+    /// 设置页改了内容页背景纱开关时触发（sender 与参数都无意义）。
+    /// 订阅方必须自己 marshal 到 UI 线程，主窗口用 DispatcherQueue.TryEnqueue 更新主题资源。
+    /// </summary>
+    public static event EventHandler? PageVeilChanged;
+
+    /// <summary>通知订阅方：内容页背景纱开关变了，需要刷新全局画笔。</summary>
+    public static void NotifyPageVeilChanged() =>
+        PageVeilChanged?.Invoke(null, EventArgs.Empty);
+
+    /// <summary>
     /// 设置页或 Mod 编辑页改了左栏显隐后触发（sender 与参数都无意义）。
     /// 订阅方必须自己 marshal 到 UI 线程（页面统一用 DispatcherQueue.TryEnqueue）。
     /// </summary>

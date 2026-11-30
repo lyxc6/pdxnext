@@ -71,6 +71,12 @@ public static class McpCapabilityCatalog
     /// <summary>能力是否能调用该工具；<paramref name="domain"/> 只影响变更计划。</summary>
     public static bool AllowsTool(string capability, string toolName, string? domain = null)
     {
+        // 能力发现是元工具：任何持至少一项有效能力的密钥都可调用，不暴露业务数据。
+        if (string.Equals(toolName, "mcp_describe_capabilities", StringComparison.Ordinal))
+        {
+            return IsValid(capability);
+        }
+
         if (!ToolsByCapability.TryGetValue(capability, out var tools)
             || !tools.Contains(toolName, StringComparer.Ordinal))
         {
@@ -97,9 +103,14 @@ public static class McpCapabilityCatalog
     /// </summary>
     public static IReadOnlyList<string> Normalize(IReadOnlyList<string> stored)
     {
-        if (stored.Count == 0 || stored.Contains("*", StringComparer.Ordinal))
+        if (stored.Any(item => string.Equals(item, "*", StringComparison.Ordinal)))
         {
             return All;
+        }
+
+        if (stored.Count == 0)
+        {
+            return [];
         }
 
         var result = new List<string>();
@@ -131,7 +142,7 @@ public static class McpCapabilityCatalog
             AddDistinct(result, GamesRead);
         }
 
-        return result.Count == 0 ? ReadOnly : result;
+        return result;
     }
 
     /// <summary>新密钥按能力排序落库，保证列表稳定。</summary>

@@ -181,6 +181,7 @@ public sealed partial class MainWindow : Window
         AppServices.GameSessionMonitor.SessionEnded += OnGameSessionEnded;
         AppServices.GameSessionMonitor.SessionAlert += OnGameSessionAlert;
         AppServices.BackgroundDisplayChanged += OnBackgroundDisplayChanged;
+        AppServices.PageVeilChanged += OnPageVeilChanged;
         AppServices.ModEditorNavVisibilityChanged += OnModEditorNavVisibilityChanged;
         AlwaysOnTopService.Changed += OnAlwaysOnTopChanged;
         Localizer.Instance.LanguageChanged += OnLanguageChanged;
@@ -244,6 +245,7 @@ public sealed partial class MainWindow : Window
 
             // 控件模板此时才应用完，框架可能刚写过自己的 caption 颜色，这里覆盖成主题配色。
             TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
+            PageVeilTheme.Apply(RootGrid.ActualTheme);
 
             _navigation.Frame = ContentFrame;
             NavigateTo(NavigationService.HomeTag);
@@ -436,9 +438,15 @@ public sealed partial class MainWindow : Window
             mcpKeyEditorPage.NavigationRequested += OnMcpKeyEditorRequested;
         }
 
+        if (content is McpGuidePage mcpGuidePage)
+        {
+            mcpGuidePage.NavigationRequested += OnMcpGuideRequested;
+        }
+
         if (content is SettingsPage settingsPage)
         {
             settingsPage.McpKeyEditorRequested += OnMcpKeyEditorOpenRequested;
+            settingsPage.McpGuideRequested += OnMcpGuideOpenRequested;
         }
     }
 
@@ -455,6 +463,40 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             AppServices.Logger.Error("导航到 MCP 密钥子页异常", ex);
+        }
+    }
+
+    /// <summary>设置页要求打开 MCP 新手引导子页；左栏选中态停在「设置」。</summary>
+    private void OnMcpGuideOpenRequested(object? sender, McpGuideNavigationRequest request)
+    {
+        try
+        {
+            if (!_navigation.Navigate(NavigationService.McpGuideTag, request))
+            {
+                AppServices.Logger.Warn("导航到 MCP 新手引导失败");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("导航到 MCP 新手引导异常", ex);
+        }
+    }
+
+    private void OnMcpGuideRequested(object? sender, McpGuideNavigationResult result)
+    {
+        try
+        {
+            if (!_navigation.Navigate(NavigationService.SettingsTag, result, isTopLevel: true))
+            {
+                AppServices.Logger.Warn("带着 MCP 新手引导结果回到设置页失败");
+                return;
+            }
+
+            SyncSelectedNavItem(NavigationService.SettingsTag);
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("带着 MCP 新手引导结果回到设置页异常", ex);
         }
     }
 
@@ -675,6 +717,7 @@ public sealed partial class MainWindow : Window
             AppServices.GameSessionMonitor.SessionEnded -= OnGameSessionEnded;
             AppServices.GameSessionMonitor.SessionAlert -= OnGameSessionAlert;
             AppServices.BackgroundDisplayChanged -= OnBackgroundDisplayChanged;
+            AppServices.PageVeilChanged -= OnPageVeilChanged;
             AppServices.ModEditorNavVisibilityChanged -= OnModEditorNavVisibilityChanged;
             AlwaysOnTopService.Changed -= OnAlwaysOnTopChanged;
             Localizer.Instance.LanguageChanged -= OnLanguageChanged;
@@ -1600,6 +1643,18 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>设置页改了内容页背景纱：派发到 UI 线程后更新全局主题资源。</summary>
+    private void OnPageVeilChanged(object? sender, EventArgs e)
+    {
+        if (!DispatcherQueue.TryEnqueue(() => PageVeilTheme.Apply(RootGrid.ActualTheme)))
+        {
+            if (AppServices.IsInitialized)
+            {
+                AppServices.Logger.Warn("MainWindow 无法派发页面背景纱变更");
+            }
+        }
+    }
+
     /// <summary>设置页改了「Mod 编辑」菜单入口显隐：派发到 UI 线程后重算导航项可见性。</summary>
     private void OnModEditorNavVisibilityChanged(object? sender, EventArgs e)
     {
@@ -1769,6 +1824,18 @@ public sealed partial class MainWindow : Window
         IntPtr dwRefData)
     {
         // WM_GETMINMAXINFO=0x24 定最小尺寸，WM_SIZING=0x214 拖拽中纠正，WM_WINDOWPOSCHANGING=0x46 兜底。
+        // WM_SETTINGCHANGE=0x1A：系统主题 / 高对比度切换不一定触发 ActualThemeChanged（后者只表达深浅），
+        // 这里补一次 Patch，保证页面纱在高对比度下始终是黑纱。
+        if (message == 0x001A)
+        {
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
+                PageVeilTheme.Apply(RootGrid.ActualTheme);
+            });
+            return DefSubclassProc(hwnd, message, wParam, lParam);
+        }
+
         if (message != 0x0024 && message != 0x0214 && message != 0x0046)
         {
             return DefSubclassProc(hwnd, message, wParam, lParam);
@@ -2085,5 +2152,6 @@ public sealed partial class MainWindow : Window
     private void OnRootGridActualThemeChanged(FrameworkElement sender, object args)
     {
         TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
+        PageVeilTheme.Apply(RootGrid.ActualTheme);
     }
 }

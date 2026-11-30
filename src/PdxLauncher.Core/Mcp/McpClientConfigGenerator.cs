@@ -12,11 +12,15 @@ public enum McpClientKind
     Codex,
     Cursor,
     VsCode,
+    ZCode,
 }
 
 /// <summary>按客户端生成 MCP 连接配置片段。</summary>
 public static class McpClientConfigGenerator
 {
+    public const string AccessKeyArgumentPlaceholder = "${PDXNEXT_MCP_ACCESS_KEY}";
+    public const string AccessKeyEnvironmentPlaceholder = "<paste-pdxnext-access-key>";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -45,19 +49,35 @@ public static class McpClientConfigGenerator
             args.Add(legacyReadOnly ? "true" : "false");
         }
 
-        // Claude Code / Codex 用环境变量传密钥；只有 Claude Desktop 的 JSON 支持内联把它当默认值。
+        // 所有客户端统一用环境变量占位；原始 token 只通过独立“复制密钥”动作暴露。
         if (accessKey is not null)
         {
-            if (client == McpClientKind.ClaudeDesktop)
-            {
-                args.Add("--access-key");
-                args.Add(rawToken);
-            }
-            else
-            {
-                args.Add("--access-key");
-                args.Add("${PDXNEXT_MCP_ACCESS_KEY}");
-            }
+            args.Add("--access-key");
+            args.Add(AccessKeyArgumentPlaceholder);
+        }
+
+        if (client == McpClientKind.ZCode)
+        {
+            return JsonSerializer.Serialize(
+                new
+                {
+                    mcp = new Dictionary<string, object>
+                    {
+                        ["servers"] = new Dictionary<string, object>
+                        {
+                            ["pdxnext"] = new Dictionary<string, object>
+                            {
+                                ["command"] = exePath,
+                                ["args"] = args,
+                                ["env"] = new Dictionary<string, string>
+                                {
+                                    ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : AccessKeyEnvironmentPlaceholder,
+                                },
+                            },
+                        },
+                    },
+                },
+                JsonOptions);
         }
 
         if (client == McpClientKind.Cursor)
@@ -73,7 +93,7 @@ public static class McpClientConfigGenerator
                             ["args"] = args,
                             ["env"] = new Dictionary<string, string>
                             {
-                                ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : rawToken,
+                                ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : AccessKeyEnvironmentPlaceholder,
                             },
                         },
                     },
@@ -102,7 +122,7 @@ public static class McpClientConfigGenerator
                             ["args"] = args,
                             ["env"] = new Dictionary<string, string>
                             {
-                                ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : rawToken,
+                                ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : AccessKeyEnvironmentPlaceholder,
                             },
                         },
                     },
@@ -121,7 +141,7 @@ public static class McpClientConfigGenerator
                         ["args"] = args,
                         ["env"] = new Dictionary<string, string>
                         {
-                            ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : rawToken,
+                            ["PDXNEXT_MCP_ACCESS_KEY"] = accessKey is null ? string.Empty : AccessKeyEnvironmentPlaceholder,
                         },
                     },
                 },
@@ -150,7 +170,7 @@ public static class McpClientConfigGenerator
         if (accessKey is not null)
         {
             builder.AppendLine("[mcp_servers.pdxnext.env]");
-            builder.Append("PDXNEXT_MCP_ACCESS_KEY = ").AppendLine(TomlString(rawToken));
+            builder.Append("PDXNEXT_MCP_ACCESS_KEY = ").AppendLine(TomlString(AccessKeyEnvironmentPlaceholder));
         }
 
         return builder.ToString().TrimEnd();

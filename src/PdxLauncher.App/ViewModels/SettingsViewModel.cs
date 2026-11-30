@@ -40,9 +40,9 @@ public sealed class SettingsViewModel : LocalizedObservableObject
 
     public bool HasMcpChangePlans => McpChangePlans.Count > 0;
 
-    public IReadOnlyList<string> McpClientKinds { get; } = (string[])[
-        "Claude Desktop", "Claude Code", "Codex", "Cursor", "VS Code",
-    ];
+    public IReadOnlyList<string> McpClientKinds { get; } = McpClientCatalog.All
+        .Select(client => client.DisplayName)
+        .ToArray();
 
     public int McpClientKindIndex { get; set; }
 
@@ -267,7 +267,7 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             : McpCapabilityCatalog.ReadOnly.Any(capability =>
                 McpCapabilityCatalog.AllowsTool(capability, tool.Name));
 
-    public async Task RunMcpProbeAsync()
+    public async Task RunMcpProbeAsync(string? accessKeyToken = null)
     {
         if (!AppServices.IsInitialized || IsMcpProbeRunning)
         {
@@ -285,7 +285,8 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             var result = await Task.Run(() => McpConnectionProbe.Run(
                 exePath,
                 AppServices.DataRoot,
-                AppServices.Settings.McpEnabled)).ConfigureAwait(true);
+                AppServices.Settings.McpEnabled,
+                accessKeyToken: accessKeyToken)).ConfigureAwait(true);
 
             HasMcpProbeRun = true;
             McpProbeToolCount = result.ToolCount;
@@ -294,8 +295,8 @@ public sealed class SettingsViewModel : LocalizedObservableObject
                 ? T(Keys.McpProbeOk, result.ToolCount)
                 : T(Keys.McpProbeFailed, result.Message);
             McpProbeDetailText = result.Success
-                ? T(Keys.McpProbeDetail, result.ServerVersion ?? T(Keys.CommonUnknown), result.ProtocolVersion ?? T(Keys.CommonUnknown))
-                : result.Code;
+                ? result.Code + " · " + T(Keys.McpProbeDetail, result.ServerVersion ?? T(Keys.CommonUnknown), result.ProtocolVersion ?? T(Keys.CommonUnknown))
+                : result.Code + " · " + result.Message;
         }
         catch (Exception exception)
         {
@@ -1417,6 +1418,21 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             },
             afterSave: AppServices.NotifyBackgroundDisplayChanged,
             statusArgs: v => new object?[] { v.Title });
+    }
+
+    /// <summary>
+    /// 内容页背景纱开关：默认关；保存后立即刷新全局主题资源，不需要重新导航。
+    /// </summary>
+    public bool PageVeilEnabled
+    {
+        get => AppServices.Settings.PageVeilEnabled;
+        set => ApplyFlag(
+            value,
+            AppServices.Settings.PageVeilEnabled,
+            v => AppServices.Settings.PageVeilEnabled = v,
+            Keys.SettingsInterfaceStatusPageVeilOn,
+            Keys.SettingsInterfaceStatusPageVeilOff,
+            afterSave: AppServices.NotifyPageVeilChanged);
     }
 
     /// <summary>可选的 Mod 缩略图尺寸。</summary>
