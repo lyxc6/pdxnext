@@ -138,15 +138,24 @@ public sealed class ModLibraryService
                 ? entry.ModVersion
                 : scanned.ModVersion;
 
+            // 磁盘扫描到真实路径时覆盖库里的路径：Steam 库搬迁后库里的旧绝对路径会失效，
+            // 扫描结果里的路径才是磁盘上真实存在的（缺失时保留库里值，至少不丢登记）。
+            var dirPath = string.IsNullOrWhiteSpace(scanned.DirPath) ? entry.DirPath : scanned.DirPath;
+            var archivePath = string.IsNullOrWhiteSpace(scanned.ArchivePath) ? entry.ArchivePath : scanned.ArchivePath;
+
             if (!string.Equals(entry.SteamId, steamId, StringComparison.Ordinal)
                 || !string.Equals(entry.RequiredVersion, requiredVersion, StringComparison.Ordinal)
-                || !string.Equals(entry.ModVersion, modVersion, StringComparison.Ordinal))
+                || !string.Equals(entry.ModVersion, modVersion, StringComparison.Ordinal)
+                || !string.Equals(entry.DirPath, dirPath, StringComparison.Ordinal)
+                || !string.Equals(entry.ArchivePath, archivePath, StringComparison.Ordinal))
             {
                 merged[index] = entry with
                 {
                     SteamId = steamId,
                     RequiredVersion = requiredVersion,
                     ModVersion = modVersion,
+                    DirPath = dirPath,
+                    ArchivePath = archivePath,
                 };
             }
         }

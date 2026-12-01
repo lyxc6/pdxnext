@@ -347,7 +347,7 @@ public static class ModCatalogChecks
     }
 
     private static IReadOnlyList<PlaySetMod> Discover(IFileSystem fs, NullLogger logger, GameInstallation game)
-        => new ModCatalog(fs, logger).DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
+        => new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>())).DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
 
     private static PlaySetMod DiscoverSingle(IFileSystem fs, NullLogger logger, GameInstallation game, string name)
         => Discover(fs, logger, game).Single(mod => string.Equals(mod.Name, name, StringComparison.Ordinal));

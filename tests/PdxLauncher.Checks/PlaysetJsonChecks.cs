@@ -390,7 +390,7 @@ public static class PlaysetJsonChecks
         var game = CreateEu5Game(install, documents);
 
         var logger = new RecordingLogger();
-        var catalog = new ModCatalog(fs, logger);
+        var catalog = new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>()));
         var mods = catalog.DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
 
         ChecksContext.Equal("BOM: 扫到 1 个 mod", 1, mods.Count);
@@ -434,7 +434,7 @@ public static class PlaysetJsonChecks
             """{"name":"只有 .metadata 封面","id":"3601234567"}""");
 
         var game = CreateEu5Game(install, documents);
-        var catalog = new ModCatalog(fs, new RecordingLogger());
+        var catalog = new ModCatalog(fs, new RecordingLogger(), libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>()));
         var mods = catalog.DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
 
         ChecksContext.Equal(".metadata: 扫到 2 个 mod", 2, mods.Count);

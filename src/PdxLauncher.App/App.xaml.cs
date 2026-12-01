@@ -159,10 +159,27 @@ public partial class App : Application
 
         var gameCatalog = new GameCatalog(fileSystem, logger);
 
+        // 共享 Steam 库快照 + 路径重定位器：缩略图 / 目录扫描 / 播放集路由都用同一份库列表，
+        // 库搬迁 / 移动硬盘 / 离线后刷一次快照，所有消费者立刻跟上。
+        // 提示存储把上次成功解析的库根落盘，注册表 / vdf 全失效时靠它离线也能找回。
+        var libraryHintStore = new SteamLibraryHintStore(fileSystem, logger, PdxDataRoot.Directory);
+        var libraries = new LibrarySnapshot(() =>
+        {
+            var locator = new SteamLibraryLocator(fileSystem, logger, libraryHintStore);
+            var resolved = locator.FindLibraries();
+            if (resolved.Count > 0)
+            {
+                locator.SaveHint(resolved);
+            }
+
+            return resolved;
+        });
+        var pathRelocator = new ModPathRelocator(fileSystem, logger, () => libraries);
+
         // 缩略图解析器共享给两个仓储：Steam 库列表只在首次需要时探测一次；
         // 同时挂上网盘缓存，本地目录全 miss 时直接读已下载的图片（不需要再发请求）。
-        var modThumbnails = new ModThumbnailResolver(fileSystem, logger, steamLibraries: null, cache: network.ModThumbnails.Cache);
-        var clausewitzMods = new ModCatalog(fileSystem, logger, modThumbnails);
+        var modThumbnails = ModThumbnailResolver.WithSnapshot(fileSystem, logger, libraries, network.ModThumbnails.Cache);
+        var clausewitzMods = new ModCatalog(fileSystem, logger, modThumbnails, pathRelocator: pathRelocator, libraries: libraries);
         var pdxMods = new PdxModsCatalog(fileSystem, logger);
 
         // CS2 的 mod 不在 *.mod / .metadata 体系里，而在 .cache\Mods\pdx_mods\<id>_<ver>\；
@@ -175,7 +192,7 @@ public partial class App : Application
         // 传 fileSystem 是为了兜底：官方哪天把某个 sqlite 游戏迁到 JSON 存储，数据库文件消失时按 JSON 读，
         // 而不是让播放集页静默空白。
         var sqlitePlaySets = new PlaySetRepository(fileSystem, logger, clock, modThumbnails);
-        var jsonPlaySets = new PlaysetsJsonRepository(fileSystem, logger, clausewitzMods, dlcs);
+        var jsonPlaySets = new PlaysetsJsonRepository(fileSystem, logger, clausewitzMods, dlcs, pathRelocator: pathRelocator);
         var playsetConfig = new PlaysetConfigRepository(fileSystem, logger, clock);
 
         // 自有库（data\pdxnext.sqlite）：官方 launcher-v2.sqlite 不在时接管 sqlite 格式的游戏，
@@ -189,7 +206,8 @@ public partial class App : Application
             fileSystem,
             logger,
             ownPlaySets,
-            projector);
+            projector,
+            pathRelocator);
 
         // 工坊 mod 转本地 mod：packager 负责 ContentLoadV1 目录源现场打包；
         // mods（ModCatalogRouter）同时实现 IModCatalog 与 IScanCacheInvalidator，转换后失效扫描缓存靠它。
@@ -295,7 +313,9 @@ public partial class App : Application
             Array.Empty<GameInstallation>(),
             workshopToLocal,
             new NetworkLink(network.Http, network.PdxHttp, network.TranslationTransport),
-            localTranslation);
+            localTranslation,
+            libraries,
+            pathRelocator);
 
         logger.Info("服务装配完成");
 

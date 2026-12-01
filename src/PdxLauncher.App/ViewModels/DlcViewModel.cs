@@ -1135,6 +1135,9 @@ public sealed class DlcViewModel : LocalizedObservableObject
             return;
         }
 
+        // 与 Mod 自动保存、激活集加载文件补写共用同一把保存闸门：三者都「先读现状再整份写库」，
+        // 并发时会把对方刚写的整份内容覆盖掉。串行之后交错保存不再丢数据。
+        await AppServices.PlaySetSaveGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         IsBusy = true;
         try
         {
@@ -1191,6 +1194,7 @@ public sealed class DlcViewModel : LocalizedObservableObject
         finally
         {
             IsBusy = false;
+            AppServices.PlaySetSaveGate.Release();
         }
     }
 

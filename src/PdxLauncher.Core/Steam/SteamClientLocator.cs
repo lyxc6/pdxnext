@@ -101,6 +101,11 @@ public static class SteamClientLocator
         }
     }
 
+    /// <summary>
+    /// Steam 默认安装位置的只读枚举（库自举扫描用）。独立于注册表与库列表，避免探测循环依赖。
+    /// </summary>
+    public static IEnumerable<string> DefaultRootsForDiscovery() => DefaultRoots();
+
     private static IEnumerable<string> DefaultRoots()
     {
         var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
