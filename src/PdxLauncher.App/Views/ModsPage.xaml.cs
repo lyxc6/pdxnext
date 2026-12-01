@@ -81,13 +81,14 @@ public sealed partial class ModsPage : Page
         InitializeComponent();
 
         _viewModel = new ModsViewModel(
-            new PlaySetEditor(AppServices.PlaySets, AppServices.LoadFiles, AppServices.Logger),
+            new PlaySetEditor(AppServices.PlaySets, AppServices.LoadFiles, AppServices.Logger, AppServices.PathRelocator),
             new ModLibraryService(AppServices.PlaySets, AppServices.Mods, AppServices.Logger),
             new ModPathRepairer(
                 AppServices.FileSystem,
                 AppServices.PlaySets,
                 AppServices.Mods,
-                AppServices.Logger),
+                AppServices.Logger,
+                AppServices.PathRelocator),
             AppServices.Logger);
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingPlaySets, nameof(ModsViewModel.IsBusy));
         _globalConvertBinding = new GlobalBusyBinding(_viewModel, Keys.ShellConvertingToLocal, nameof(ModsViewModel.IsConvertToLocalBusy));

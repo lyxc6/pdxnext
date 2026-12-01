@@ -1014,7 +1014,7 @@ public static class PlaysetChecks
             "1296730",
             "dlc/dlc001_preorder/dlc001.dlc");
 
-        var modCatalog = new ModCatalog(fs, logger);
+        var modCatalog = new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>()));
         var allMods = modCatalog.DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
         var ck3ModFiles = fs.EnumerateFiles(game.ModDir, "*.mod", recursive: false).Count();
         // 工坊目录里没有 .mod 指针、但有 descriptor.mod 的 mod 也会被扫描到（CK3 Mod Doctor 这类），
@@ -1175,7 +1175,7 @@ public static class PlaysetChecks
             "2071470",
             "dlc/dlc001_preorder/dlc001_preorder.dlc.json");
 
-        var modCatalog = new ModCatalog(fs, logger);
+        var modCatalog = new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>()));
         var allMods = modCatalog.DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
         Console.WriteLine("  info V3 合并后 mod 总数 " + allMods.Count.ToString(CultureInfo.InvariantCulture) + "（workshop + 本地合并，数量随订阅变动）");
         ChecksContext.Check("V3 合并后 mod 总数 >= 60", allMods.Count >= 60, allMods.Count.ToString(CultureInfo.InvariantCulture));
@@ -1312,7 +1312,7 @@ public static class PlaysetChecks
             "447680",
             "dlc/dlc001_symbols_of_domination/dlc001.dlc");
 
-        var modCatalog = new ModCatalog(fs, logger);
+        var modCatalog = new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>()));
         var allMods = modCatalog.DiscoverAllAsync(game, CancellationToken.None).GetAwaiter().GetResult();
         Console.WriteLine("  info Stellaris 合并后 mod 总数 " + allMods.Count.ToString(CultureInfo.InvariantCulture) + "（磁盘 .mod 与 sqlite 合并，数量随订阅变动）");
         ChecksContext.Check("Stellaris 合并后 mod 总数 >= 250", allMods.Count >= 250, allMods.Count.ToString(CultureInfo.InvariantCulture));

@@ -50,7 +50,7 @@ public sealed class ModThumbnailResolver
 
     private readonly IFileSystem _fileSystem;
     private readonly IAppLogger _logger;
-    private readonly Lazy<IReadOnlyList<string>> _steamLibraries;
+    private readonly LibrarySnapshot _steamLibraries;
     private readonly ModThumbnailCache? _cache;
 
     /// <summary>创建解析器，Steam 库列表在首次需要时才从注册表 / libraryfolders.vdf 读取。</summary>
@@ -84,12 +84,27 @@ public sealed class ModThumbnailResolver
         _logger = logger;
         _cache = cache;
 
-        // 库列表只求值一次：一次 mod 扫描会调用 Resolve 三百多次，不能每次都读注册表和 VDF。
-        _steamLibraries = new Lazy<IReadOnlyList<string>>(
+        // 用可失效的 LibrarySnapshot 代替 Lazy：库搬迁 / 刷新后所有消费者看到同一份新列表。
+        _steamLibraries = new LibrarySnapshot(
             () => steamLibraries is null
                 ? new SteamLibraryLocator(fileSystem, logger).FindLibraries()
-                : steamLibraries() ?? Array.Empty<string>(),
-            LazyThreadSafetyMode.ExecutionAndPublication);
+                : steamLibraries() ?? Array.Empty<string>());
+    }
+
+    /// <summary>
+    /// 用共享快照创建解析器（生产入口）。与 <see cref="ModThumbnailResolver(IFileSystem,IAppLogger,Func{IReadOnlyList{string}}?,ModThumbnailCache?)"/>
+    /// 分开成两个重载，避免 <c>LibrarySnapshot</c> 与 <c>Func&lt;...&gt;</c> 两个委托类型撞签名。
+    /// </summary>
+    public static ModThumbnailResolver WithSnapshot(
+        IFileSystem fileSystem,
+        IAppLogger logger,
+        LibrarySnapshot snapshot,
+        ModThumbnailCache? cache = null)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return new ModThumbnailResolver(fileSystem, logger, () => snapshot.Value, cache);
     }
 
     /// <summary>

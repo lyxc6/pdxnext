@@ -11,6 +11,7 @@ using PdxLauncher.Core.ModStudio;
 using PdxLauncher.Core.Online;
 using PdxLauncher.Core.Online.Translation.Local;
 using PdxLauncher.Core.Patch;
+using PdxLauncher.Core.Playsets;
 using PdxLauncher.Core.Playsets.Share;
 using PdxLauncher.Core.Saves;
 using PdxLauncher.Core.Storage;
@@ -44,6 +45,18 @@ public static class AppServices
     public static PlaySetShareService PlaySetShare { get; private set; } = null!;
 
     public static IModCatalog Mods { get; private set; } = null!;
+
+    /// <summary>
+    /// 全进程共享的 Steam 库快照。刷新命令调 <see cref="PdxLauncher.Core.Steam.LibrarySnapshot.Invalidate"/>
+    /// 后，缩略图 / 目录扫描 / 路径重定位都看到同一份新列表。
+    /// </summary>
+    public static LibrarySnapshot LibrarySnapshot { get; private set; } = null!;
+
+    /// <summary>mod 路径重定位器（读边界 / 写盘前统一重定位用），与 <see cref="LibrarySnapshot"/> 共用同一快照。</summary>
+    public static ModPathRelocator PathRelocator { get; private set; } = null!;
+
+    /// <summary>播放集保存闸门：Mods 自动保存 / DLC 保存 / 激活集加载文件补写共用一把锁，串行化整份写库。</summary>
+    public static PlaySetSaveGate PlaySetSaveGate { get; } = new();
 
     /// <summary>
     /// 工坊 mod 转本地 mod：把已订阅且有本地内容的 mod 复制成同内容的本地 mod，
@@ -370,7 +383,9 @@ public static class AppServices
         IReadOnlyList<GameInstallation> games,
         WorkshopToLocalConverter workshopToLocal,
         NetworkLink? networkLink = null,
-        LocalTranslationRuntime? localTranslation = null)
+        LocalTranslationRuntime? localTranslation = null,
+        LibrarySnapshot? librarySnapshot = null,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
@@ -413,6 +428,13 @@ public static class AppServices
         Clock = clock;
         GameCatalog = gameCatalog;
         ThemeResolver = themeResolver;
+
+        // 共享 Steam 库快照 + 重定位器：App.xaml.cs 正常会传入同一份；未传时兜底自建，
+        // 保证页面构造 PlaySetEditor 时 AppServices.PathRelocator 永远可用。
+        LibrarySnapshot = librarySnapshot
+            ?? new LibrarySnapshot(() => new SteamLibraryLocator(fileSystem, logger).FindLibraries());
+        PathRelocator = pathRelocator ?? new ModPathRelocator(fileSystem, logger, () => LibrarySnapshot);
+
         PlaySets = playSets;
         PlaySetShare = new PlaySetShareService(playSets, fileSystem, logger);
         Mods = mods;

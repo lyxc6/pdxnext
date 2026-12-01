@@ -26,8 +26,8 @@ public sealed class ModsViewModel : LocalizedObservableObject
     private readonly ModPathRepairer _pathRepairer;
     private readonly IAppLogger _logger;
 
-    /// <summary>自动保存串行门：一次只允许一个保存流程写 sqlite / 加载文件。</summary>
-    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    /// <summary>自动保存串行门：与 DLC 保存、激活集加载文件补写共用全局闸门，避免整份写库互相覆盖。</summary>
+    private readonly PlaySetSaveGate _saveGate = AppServices.PlaySetSaveGate;
 
     private GameInstallation? _game;
     private bool _isBusy;

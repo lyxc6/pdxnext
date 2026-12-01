@@ -4,6 +4,8 @@ using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.Dlc;
 using PdxLauncher.Core.LoadFiles;
+using PdxLauncher.Core.Playsets;
+using PdxLauncher.Core.Steam;
 
 /// <summary>
 /// 播放集编辑的业务逻辑：排序、启停、与目录合并、加载文件内容映射、保存并校验。
@@ -14,8 +16,18 @@ public sealed class PlaySetEditor
     private readonly IPlaySetRepository _playSets;
     private readonly ILoadFileWriter _loadFiles;
     private readonly IAppLogger _logger;
+    private readonly ModPathRelocator? _pathRelocator;
 
-    public PlaySetEditor(IPlaySetRepository playSets, ILoadFileWriter loadFiles, IAppLogger logger)
+    /// <summary>构造。</summary>
+    /// <param name="playSets">播放集仓储。</param>
+    /// <param name="loadFiles">加载文件读写。</param>
+    /// <param name="logger">日志。</param>
+    /// <param name="pathRelocator">mod 路径重定位器；为 null 时保存前不重定位（自检 / 旧调用点兼容）。</param>
+    public PlaySetEditor(
+        IPlaySetRepository playSets,
+        ILoadFileWriter loadFiles,
+        IAppLogger logger,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(playSets);
         ArgumentNullException.ThrowIfNull(loadFiles);
@@ -23,6 +35,7 @@ public sealed class PlaySetEditor
         _playSets = playSets;
         _loadFiles = loadFiles;
         _logger = logger;
+        _pathRelocator = pathRelocator;
     }
 
     // ------------------------------------------------------------ 纯逻辑（无 IO）
@@ -86,7 +99,10 @@ public sealed class PlaySetEditor
     /// <summary>
     /// 把 sqlite 里保存的播放集行与磁盘上真实存在的 mod 目录合并：
     /// 保留已保存的顺序与启用状态，丢掉磁盘上已不存在的 mod，把新发现的 mod 追加到末尾（默认禁用）。
-    /// 匹配键优先 gameRegistryId，其次 dirPath，最后 modId。
+    /// <para>
+    /// 匹配用 <see cref="ModIdentity"/> 的别名集合（注册 id / 工坊 id / 目录 / 路径尾巴 / id）：
+    /// 库搬迁后同一 mod 的绝对路径变了、甚至一边缺 gameRegistryId 时，仍能靠别名对上，不会误删用户行。
+    /// </para>
     /// </summary>
     public static IReadOnlyList<PlaySetMod> MergeWithCatalog(
         IReadOnlyList<PlaySetMod> saved,
@@ -95,27 +111,30 @@ public sealed class PlaySetEditor
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(catalog);
 
-        var byKey = new Dictionary<string, PlaySetMod>(StringComparer.OrdinalIgnoreCase);
+        // 建「别名 → catalog 条目」映射：主键、工坊 id、注册 id、路径尾巴、目录都能命中同一条。
+        var byAlias = new Dictionary<string, PlaySetMod>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in catalog)
         {
-            var key = ModKey(item);
-            if (!byKey.ContainsKey(key))
+            foreach (var alias in ModIdentity.Aliases(item))
             {
-                byKey[key] = item;
+                if (!byAlias.ContainsKey(alias))
+                {
+                    byAlias[alias] = item;
+                }
             }
         }
 
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedCatalog = new HashSet<Guid>();
         var result = new List<PlaySetMod>(catalog.Count);
         foreach (var item in saved.OrderBy(static m => m.Position))
         {
-            var key = ModKey(item);
-            if (!byKey.TryGetValue(key, out var match))
+            if (!TryFindMatch(byAlias, item, out var match))
             {
                 continue;
             }
 
-            if (!used.Add(key))
+            // 同一 catalog 条目只落一次（两条同名旧行收敛成一行）。
+            if (!usedCatalog.Add(match.ModId))
             {
                 continue;
             }
@@ -123,10 +142,11 @@ public sealed class PlaySetEditor
             result.Add(match with { Enabled = item.Enabled, Position = result.Count });
         }
 
+        // 追加磁盘上新发现、但播放集里没有的 mod（默认禁用）。按身份键再去一次重，避免 catalog 内部重复。
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in catalog)
         {
-            var key = ModKey(item);
-            if (!used.Add(key))
+            if (usedCatalog.Contains(item.ModId) || !seenKeys.Add(ModIdentity.Key(item)))
             {
                 continue;
             }
@@ -135,6 +155,24 @@ public sealed class PlaySetEditor
         }
 
         return result;
+    }
+
+    private static bool TryFindMatch(
+        IReadOnlyDictionary<string, PlaySetMod> byAlias,
+        PlaySetMod saved,
+        out PlaySetMod match)
+    {
+        foreach (var alias in ModIdentity.Aliases(saved))
+        {
+            if (byAlias.TryGetValue(alias, out var found))
+            {
+                match = found;
+                return true;
+            }
+        }
+
+        match = null!;
+        return false;
     }
 
     /// <summary>
@@ -192,21 +230,11 @@ public sealed class PlaySetEditor
             .ToList();
     }
 
-    /// <summary>mod 的稳定匹配键（大小写不敏感）。</summary>
+    /// <summary>mod 的稳定匹配键（大小写不敏感）；口径统一走 <see cref="ModIdentity"/>。</summary>
     public static string ModKey(PlaySetMod mod)
     {
         ArgumentNullException.ThrowIfNull(mod);
-        if (!string.IsNullOrWhiteSpace(mod.GameRegistryId))
-        {
-            return "reg:" + mod.GameRegistryId.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(mod.DirPath))
-        {
-            return "dir:" + mod.DirPath.Trim().TrimEnd('\\', '/');
-        }
-
-        return "id:" + mod.ModId.ToString("N");
+        return ModIdentity.Key(mod);
     }
 
     /// <summary>
@@ -361,6 +389,122 @@ public sealed class PlaySetEditor
             skipped);
     }
 
+    /// <summary>
+    /// 重定位感知的加载文件内容映射：先把每个启用行的 mod 目录 / 压缩包路径在磁盘上找回有效新路径，
+    /// 再走与 4 参版本完全相同的格式映射。库搬迁后「库里旧路径、磁盘新路径」的行也能正确写进加载文件。
+    /// <para>relocator 为 null 时与 4 参版本逐字节一致（自检 / 旧调用点）。</para>
+    /// <para>
+    /// 语义边界：V0 只写 registryId，不看路径，故不因路径缺失跳过（保持原行为）；
+    /// V1 / V1_1 目录型 / 压缩包型解析失败时清空对应路径，交给 <see cref="ModLoadRules.DescribeSkipKey"/>
+    /// 判为写不出而跳过——<b>绝不把旧盘路径写进加载文件</b>。
+    /// </para>
+    /// </summary>
+    public static LoadFilePlan BuildLoadFileContent(
+        GameInstallation game,
+        IReadOnlyList<PlaySetMod> mods,
+        IReadOnlyList<PlaySetDlc> dlcs,
+        IReadOnlyList<DlcInfo> dlcCatalog,
+        ModPathRelocator? relocator)
+    {
+        if (relocator is null)
+        {
+            return BuildLoadFileContent(game, mods, dlcs, dlcCatalog);
+        }
+
+        ArgumentNullException.ThrowIfNull(mods);
+        var relocated = new List<PlaySetMod>(mods.Count);
+        foreach (var mod in mods)
+        {
+            relocated.Add(RelocateForWrite(game, mod, relocator));
+        }
+
+        return BuildLoadFileContent(game, relocated, dlcs, dlcCatalog);
+    }
+
+    /// <summary>把单个 mod 的有效路径重定位到磁盘上的真实位置；解析失败的清理掉旧路径（不写旧值）。</summary>
+    private static PlaySetMod RelocateForWrite(GameInstallation game, PlaySetMod mod, ModPathRelocator relocator)
+    {
+        // V0 只写 registryId，不依赖路径；停用行不进加载文件。两者都原样返回。
+        if (!mod.Enabled || game.Format == LoadFileFormat.DlcLoadV0)
+        {
+            return mod;
+        }
+
+        var kind = !string.IsNullOrWhiteSpace(mod.ArchivePath) ? ModContentKind.Archive : ModContentKind.Directory;
+        var effective = kind == ModContentKind.Archive ? mod.ArchivePath : mod.DirPath;
+        if (string.IsNullOrWhiteSpace(effective))
+        {
+            // 没有路径：交给 DescribeSkipKey 报 WarnNoPath，不在这里处理。
+            return mod;
+        }
+
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
+        var workshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
+        var result = relocator.TryRelocate(effective, roots, game.SteamAppId, workshopId, kind);
+        if (result.IsValid && !string.IsNullOrWhiteSpace(result.Path))
+        {
+            return kind == ModContentKind.Archive
+                ? mod with { ArchivePath = result.Path }
+                : mod with { DirPath = result.Path };
+        }
+
+        // 解析失败：清空对应路径，避免把旧盘路径写进加载文件。
+        return kind == ModContentKind.Archive
+            ? mod with { ArchivePath = null }
+            : mod with { DirPath = string.Empty };
+    }
+
+    /// <summary>
+    /// 保存前的重定位：能找回的路径改成磁盘上的新路径；找回失败的保留原值（不删库里的登记，
+    /// 由加载文件那一步决定是否跳过）。这样 mods 表新增登记与 playsets_mods 都用有效路径。
+    /// </summary>
+    private IReadOnlyList<PlaySetMod> RelocateForSave(GameInstallation game, IReadOnlyList<PlaySetMod> mods)
+    {
+        if (_pathRelocator is null)
+        {
+            return mods;
+        }
+
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
+        var result = new List<PlaySetMod>(mods.Count);
+        foreach (var mod in mods)
+        {
+            var current = mod;
+            var dir = RelocatePath(game, roots, mod.DirPath, mod, ModContentKind.Directory);
+            if (dir is not null && !string.Equals(dir, mod.DirPath, StringComparison.OrdinalIgnoreCase))
+            {
+                current = current with { DirPath = dir };
+            }
+
+            var archive = RelocatePath(game, roots, mod.ArchivePath, mod, ModContentKind.Archive);
+            if (archive is not null && !string.Equals(archive, mod.ArchivePath, StringComparison.OrdinalIgnoreCase))
+            {
+                current = current with { ArchivePath = archive };
+            }
+
+            result.Add(current);
+        }
+
+        return result;
+    }
+
+    private string? RelocatePath(
+        GameInstallation game,
+        RelocationRoots roots,
+        string? path,
+        PlaySetMod mod,
+        ModContentKind kind)
+    {
+        if (_pathRelocator is null || string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var workshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
+        var relocated = _pathRelocator.TryRelocate(path, roots, game.SteamAppId, workshopId, kind);
+        return relocated.IsValid ? relocated.Path : null;
+    }
+
     /// <summary>比较"应当写入的内容"与"回读到的内容"，返回差异描述（空表示一致）。</summary>
     public static IReadOnlyList<string> CompareContent(
         GameInstallation game,
@@ -448,7 +592,11 @@ public sealed class PlaySetEditor
         // EU5 没有加载文件（播放集/DLC 全在 playsets.json 里），所以即使调用方要求写，也要跳过。
         // 这里统一收口，避免每个调用点各判一次还漏判。
         var writesLoadFile = writeLoadFile && game.WritesLoadFile;
-        var plan = writesLoadFile ? BuildLoadFileContent(game, mods, dlcs, dlcCatalog) : null;
+
+        // 库搬迁：先按 workshopId / 相对尾巴把磁盘上有效的路径找回来，再构建加载文件、再写库，
+        // 保证「旧路径但磁盘已不在」的行不会把旧盘路径带进 content_load.json 或 mods 表。
+        var writeMods = RelocateForSave(game, mods);
+        var plan = writesLoadFile ? BuildLoadFileContent(game, writeMods, dlcs, dlcCatalog, _pathRelocator) : null;
         var expected = plan?.Content;
 
         if (plan is { Skipped.Count: > 0 })
@@ -462,7 +610,7 @@ public sealed class PlaySetEditor
 
         // 期望写进 playsets_mods 的行就是这里重排后的顺序（position = 0..n-1），
         // 回读校验必须用同一份列表，否则会把「重排」误判成差异。
-        var orderedMods = Renumber(mods);
+        var orderedMods = Renumber(writeMods);
 
         try
         {

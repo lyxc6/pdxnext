@@ -8,6 +8,7 @@ using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.Infrastructure;
 using PdxLauncher.Core.Online;
 using PdxLauncher.Core.Parsing;
+using PdxLauncher.Core.Steam;
 
 /// <summary>
 /// <see cref="IModCatalog"/> 实现：把"磁盘上的 mod 描述文件"与"launcher-v2.sqlite 的 mods 表"合并成一份目录。
@@ -29,23 +30,31 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
     private readonly IAppLogger _logger;
     private readonly ModThumbnailResolver _thumbnails;
     private readonly DiscoveryCache<IReadOnlyList<PlaySetMod>> _cache;
+    private readonly LibrarySnapshot _libraries;
+    private readonly ModPathRelocator _relocator;
 
     /// <summary>创建 mod 目录。</summary>
     /// <param name="fileSystem">文件系统抽象。</param>
     /// <param name="logger">日志。</param>
-    /// <param name="thumbnails">缩略图解析器；为 null 时自行创建（Steam 库列表延迟读取）。</param>
+    /// <param name="thumbnails">缩略图解析器；为 null 时用共享快照自行创建。</param>
     /// <param name="clock">时钟，用于扫描结果缓存的 TTL；为 null 时用系统时钟。</param>
+    /// <param name="pathRelocator">路径重定位器；为 null 时用共享快照自行创建。</param>
+    /// <param name="libraries">共享 Steam 库快照；为 null 时自行创建（与 App 层不共享）。</param>
     public ModCatalog(
         IFileSystem fileSystem,
         IAppLogger logger,
         ModThumbnailResolver? thumbnails = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        ModPathRelocator? pathRelocator = null,
+        LibrarySnapshot? libraries = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
         _fileSystem = fileSystem;
         _logger = logger;
-        _thumbnails = thumbnails ?? new ModThumbnailResolver(fileSystem, logger);
+        _libraries = libraries ?? new LibrarySnapshot(() => new SteamLibraryLocator(fileSystem, logger).FindLibraries());
+        _thumbnails = thumbnails ?? ModThumbnailResolver.WithSnapshot(fileSystem, logger, _libraries);
+        _relocator = pathRelocator ?? new ModPathRelocator(fileSystem, logger, () => _libraries);
         _cache = new DiscoveryCache<IReadOnlyList<PlaySetMod>>(clock ?? new SystemClock());
     }
 
@@ -82,6 +91,11 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
     private IReadOnlyList<PlaySetMod> Discover(GameInstallation game, CancellationToken cancellationToken)
     {
         var sqliteRows = ReadSqliteMods(game);
+
+        // 库里的旧路径在磁盘上找不到时先按工坊 id / 相对尾巴重定位到新库，
+        // 这样后续 dirKey 匹配与 Compose 都用「磁盘上真实存在的路径」，不会把旧盘路径带进结果。
+        RelocateSqliteRows(game, sqliteRows);
+
         var discovered = new List<ModRecord>();
 
         ScanModDescriptors(game, discovered, cancellationToken);
@@ -162,15 +176,20 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
                 var text = _fileSystem.ReadAllText(file);
                 var values = ClausewitzParser.Parse(text);
                 var registryId = "mod/" + _fileSystem.GetFileName(file);
+                var steamId = Read(values, "remote_file_id");
                 var dirPath = PathHelper.ResolveMaybeRelative(game.GameDataDir, Read(values, "path"));
                 var archivePath = PathHelper.ResolveMaybeRelative(game.GameDataDir, Read(values, "archive"));
+
+                // 指针里的 path= 可能因库搬迁而陈旧：读侧先试着重定位到有效新路径（写盘修复由 ModPathRepairer 负责）。
+                dirPath = RelocateIfStale(game, dirPath, steamId, registryId, ModContentKind.Directory) ?? dirPath;
+                archivePath = RelocateIfStale(game, archivePath, steamId, registryId, ModContentKind.Archive) ?? archivePath;
 
                 discovered.Add(new ModRecord(
                     Name: Read(values, "name"),
                     DirPath: dirPath,
                     ArchivePath: archivePath,
                     GameRegistryId: registryId,
-                    SteamId: Read(values, "remote_file_id"),
+                    SteamId: steamId,
                     RequiredVersion: Read(values, "supported_version"),
                     ModVersion: Read(values, "version"),
                     ThumbnailPath: null,
@@ -372,24 +391,8 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
 
     private static string DedupKeyFor(ModRecord record)
     {
-        if (DigitsOrNull(record.SteamId) is { } steamId)
-        {
-            return "steam:" + steamId;
-        }
-
-        var dirKey = PathHelper.NormalizeKey(record.DirPath);
-        if (dirKey.Length > 0)
-        {
-            return "dir:" + dirKey;
-        }
-
-        var registryKey = NormalizeRegistry(record.GameRegistryId);
-        if (registryKey.Length > 0)
-        {
-            return "reg:" + registryKey;
-        }
-
-        return "name:" + record.Name.ToUpperInvariant();
+        // 与 PlaySetEditor / 指纹比较共用同一套身份口径（ModIdentity），避免域名分裂。
+        return ModIdentity.RecordKey(record.SteamId, record.DirPath, record.GameRegistryId, record.Name);
     }
 
     /// <summary>
@@ -431,31 +434,41 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
     }
 
     /// <summary>
-    /// 推导 workshop 的 content 目录。优先用 InstallRoot 的固定相对结构
-    /// （&lt;library&gt;\steamapps\common\&lt;dir&gt; → &lt;library&gt;\steamapps\workshop\content\&lt;appid&gt;），
-    /// 再用 sqlite 里已登记的 dirPath 反推（防止库路径与安装路径不同源）。
+    /// 推导 workshop 的 content 目录。顺序（确定性）：装这个游戏的库（InstallRoot 上溯）→
+    /// 各 Steam 库根 → sqlite 里已登记的 dirPath（仅保留仍存在的父目录）。
+    /// 这样库搬迁 / 多库 / 离线都能扫到，且不会被陈旧 sqlite 路径带到不存在的盘。
     /// </summary>
     private IReadOnlyList<string> EnumerateWorkshopDirectories(GameInstallation game)
     {
         var candidates = new List<string>();
+        var appId = WorkshopSourceChooser.ResolveAppId(game.SteamAppId, game.GameId);
+        var appIdText = appId?.ToString(CultureInfo.InvariantCulture);
 
+        void AddIfMissing(string? directory)
+        {
+            if (!string.IsNullOrWhiteSpace(directory)
+                && !candidates.Contains(directory, StringComparer.OrdinalIgnoreCase))
+            {
+                candidates.Add(directory);
+            }
+        }
+
+        // 1) 装这个游戏的库优先（InstallRoot 上溯 steamapps）。
         if (!string.IsNullOrWhiteSpace(game.InstallRoot))
         {
             try
             {
                 var steamApps = Path.GetFullPath(Path.Combine(game.InstallRoot, "..", ".."));
                 var contentRoot = Path.Combine(steamApps, WorkshopSegment, ContentSegment);
-                // 与工坊页/状态读取统一走 ResolveAppId：独立安装（SteamAppId=null）也能靠 gameId 兜底到
-                // CK3 的 1158310，避免只扫错误的 appid 目录。
-                if (WorkshopSourceChooser.ResolveAppId(game.SteamAppId, game.GameId) is { } appId)
+                if (appIdText is not null)
                 {
-                    candidates.Add(Path.Combine(contentRoot, appId.ToString(CultureInfo.InvariantCulture)));
+                    AddIfMissing(Path.Combine(contentRoot, appIdText));
                 }
                 else if (_fileSystem.DirectoryExists(contentRoot))
                 {
                     foreach (var directory in _fileSystem.EnumerateDirectories(contentRoot))
                     {
-                        candidates.Add(directory);
+                        AddIfMissing(directory);
                     }
                 }
             }
@@ -469,7 +482,30 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
             }
         }
 
-        // 从 sqlite 的 dirPath 反推：<content>/<appid>/<modId> 的父目录就是 <appid> 目录。
+        // 2) 每个 Steam 库根下的 workshop/content/<appid>（共享快照，库搬迁后自动跟上）。
+        foreach (var library in _libraries.Value)
+        {
+            var contentRoot = Path.Combine(library, "steamapps", WorkshopSegment, ContentSegment);
+            if (!_fileSystem.DirectoryExists(contentRoot))
+            {
+                continue;
+            }
+
+            if (appIdText is not null)
+            {
+                AddIfMissing(Path.Combine(contentRoot, appIdText));
+            }
+            else
+            {
+                foreach (var directory in _fileSystem.EnumerateDirectories(contentRoot))
+                {
+                    AddIfMissing(directory);
+                }
+            }
+        }
+
+        // 3) sqlite dirPath 反推（<content>/<appid>/<modId> 的父目录）：只保留仍存在的父目录，
+        //    库搬迁后旧盘路径不再把扫描带偏（#26）。
         foreach (var row in ReadSqliteMods(game))
         {
             var dirPath = row.DirPath;
@@ -479,7 +515,7 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
             }
 
             var parent = Path.GetDirectoryName(dirPath);
-            if (string.IsNullOrEmpty(parent))
+            if (string.IsNullOrEmpty(parent) || !_fileSystem.DirectoryExists(parent))
             {
                 continue;
             }
@@ -489,10 +525,7 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
                     WorkshopSegment + Path.DirectorySeparatorChar + ContentSegment,
                     StringComparison.OrdinalIgnoreCase))
             {
-                if (!candidates.Contains(parent, StringComparer.OrdinalIgnoreCase))
-                {
-                    candidates.Add(parent);
-                }
+                AddIfMissing(parent);
             }
         }
 
@@ -556,6 +589,55 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
         }
     }
 
+    /// <summary>把 sqlite 行里「磁盘上已不存在」的旧路径按工坊 id / 相对尾巴重定位到新库；有效的行不动。</summary>
+    private void RelocateSqliteRows(GameInstallation game, List<ModRecord> rows)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var dir = RelocateIfStale(game, row.DirPath, row.SteamId, row.GameRegistryId, ModContentKind.Directory);
+            var archive = RelocateIfStale(game, row.ArchivePath, row.SteamId, row.GameRegistryId, ModContentKind.Archive);
+            if (dir is not null || archive is not null)
+            {
+                rows[i] = row with
+                {
+                    DirPath = dir ?? row.DirPath,
+                    ArchivePath = archive ?? row.ArchivePath,
+                };
+            }
+        }
+    }
+
+    private RelocationRoots RelocationRootsFor(GameInstallation game) =>
+        new(_libraries.Value, game.InstallRoot, game.GameDataDir, game.ModDir);
+
+    /// <summary>
+    /// 路径已经存在就返回 null（不动）；否则尝试重定位，命中返回新路径、失败返回 null。
+    /// 调用方用 <c>RelocateIfStale(...) ?? 原值</c> 的写法保留「找不到就维持原路径」的展示行为。
+    /// </summary>
+    private string? RelocateIfStale(
+        GameInstallation game,
+        string? path,
+        string? steamId,
+        string? registryId,
+        ModContentKind kind)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var exists = kind == ModContentKind.Archive ? _fileSystem.FileExists(path) : _fileSystem.DirectoryExists(path);
+        if (exists)
+        {
+            return null;
+        }
+
+        var workshopId = SteamWorkshop.GetWorkshopId(steamId, registryId);
+        var result = _relocator.TryRelocate(path, RelocationRootsFor(game), game.SteamAppId, workshopId, kind);
+        return result.IsValid ? result.Path : null;
+    }
+
     private static int FindSqliteMatch(List<ModRecord> sqliteRows, ModRecord record)
     {
         var dirKey = PathHelper.NormalizeKey(record.DirPath);
@@ -601,7 +683,6 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
         var registryId = FirstNonEmpty(record?.GameRegistryId, sqlite?.GameRegistryId, string.Empty);
         var requiredVersion = FirstNonEmpty(record?.RequiredVersion, sqlite?.RequiredVersion, string.Empty);
         var modVersion = FirstNonEmpty(record?.ModVersion, sqlite?.ModVersion, string.Empty);
-        var modId = sqlite?.ModId ?? CreateDeterministicModId(registryId, dirPath, archivePath, name);
 
         // .mod 的 remote_file_id 与 metadata.json 的 id 里都可能带创意工坊 id，但 metadata.json 的 id
         // 常是 PDX 侧 id 串（"tech.res"、"akagilnc@gmail.com-daoyu-cheat-113"）：只有纯数字才是工坊 id，
@@ -610,6 +691,8 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
             DigitsOrNull(record?.SteamId),
             DigitsOrNull(sqlite?.SteamId),
             FirstNonEmptyOrNull(record?.SteamId, sqlite?.SteamId, null));
+
+        var modId = sqlite?.ModId ?? CreateDeterministicModIdFor(game, registryId, dirPath, archivePath, name, steamId);
 
         return new PlaySetMod(
             ModId: modId,
@@ -680,6 +763,34 @@ public sealed class ModCatalog : IModCatalog, IScanCacheInvalidator
     {
         var key = NormalizeRegistry(registryId) + "|" + PathHelper.NormalizeKey(dirPath) + "|" +
                   PathHelper.NormalizeKey(archivePath) + "|" + name.ToUpperInvariant();
+        return CreateModIdFromKey(key);
+    }
+
+    /// <summary>
+    /// 磁盘扫描到的 mod（不在 sqlite 里）的稳定 id：本地 mod 用「盘符无关的相对身份」，
+    /// 库搬迁 / 换盘后同一个 mod 仍得到同一个 Guid，不会在播放集里重复出现（#9）。
+    /// </summary>
+    private static Guid CreateDeterministicModIdFor(
+        GameInstallation game,
+        string registryId,
+        string dirPath,
+        string? archivePath,
+        string name,
+        string? steamId)
+    {
+        var isLocal = string.IsNullOrWhiteSpace(registryId)
+            && SteamWorkshop.GetWorkshopId(steamId, registryId) is null;
+        if (isLocal)
+        {
+            var location = !string.IsNullOrWhiteSpace(dirPath) ? dirPath : archivePath ?? string.Empty;
+            return CreateModIdFromKey("local:" + ModIdentity.LocalIdentityKey(game, location, name));
+        }
+
+        return CreateDeterministicModId(registryId, dirPath, archivePath, name);
+    }
+
+    private static Guid CreateModIdFromKey(string key)
+    {
         var hash = MD5.HashData(Encoding.UTF8.GetBytes(key));
         return new Guid(hash.AsSpan(0, 16));
     }

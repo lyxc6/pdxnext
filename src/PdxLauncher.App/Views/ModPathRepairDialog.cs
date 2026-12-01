@@ -129,6 +129,7 @@ internal static class ModPathRepairDialog
         {
             ModPathRepairKind.RenameDirectory => localizer.ModsRepairRenameHint,
             ModPathRepairKind.FillRegistryId => localizer.ModsRepairRegistryHint,
+            ModPathRepairKind.Relocate => localizer.ModsRepairRelocateHint,
             _ => localizer.ModsRepairFillHint,
         };
         stack.Children.Add(new TextBlock

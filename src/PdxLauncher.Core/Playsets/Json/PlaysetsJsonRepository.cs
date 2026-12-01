@@ -44,6 +44,7 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
     private readonly IModCatalog _mods;
     private readonly IDlcCatalog _dlcs;
     private readonly string _backupRoot;
+    private readonly ModPathRelocator? _pathRelocator;
 
     /// <summary>
     /// 创建仓储。
@@ -53,12 +54,14 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
     /// <param name="mods">mod 目录扫描：用来把 json 里的路径补成完整条目。</param>
     /// <param name="dlcs">DLC 目录扫描：用来把 pops_id 与官方写下的显示名条目对上。</param>
     /// <param name="backupRoot">备份根目录（我们自己的 data 目录，绝不写进游戏目录）。</param>
+    /// <param name="pathRelocator">路径重定位器；为 null 时写回只靠存在性兜底（自检 / 旧调用点）。</param>
     public PlaysetsJsonRepository(
         IFileSystem fileSystem,
         IAppLogger logger,
         IModCatalog mods,
         IDlcCatalog dlcs,
-        string? backupRoot = null)
+        string? backupRoot = null,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
@@ -70,6 +73,7 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
         _mods = mods;
         _dlcs = dlcs;
         _backupRoot = backupRoot ?? Path.Combine(PdxDataRoot.Directory, BackupFolderName);
+        _pathRelocator = pathRelocator;
     }
 
     /// <summary>游戏文档目录下的 playsets.json 绝对路径。</summary>
@@ -845,6 +849,8 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
     /// </summary>
     private string ResolveModPath(GameInstallation game, PlaySetMod mod)
     {
+        var workshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
         foreach (var candidate in new[] { mod.DirPath, mod.ArchivePath })
         {
             if (string.IsNullOrWhiteSpace(candidate))
@@ -859,6 +865,19 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
             if (_fileSystem.DirectoryExists(full) || _fileSystem.FileExists(full))
             {
                 return NormalizeModPath(full);
+            }
+
+            // 库搬迁：旧路径不存在时，按工坊 id / 相对尾巴在新库找回真实路径再写。
+            if (_pathRelocator is not null)
+            {
+                var kind = !string.IsNullOrWhiteSpace(mod.ArchivePath) && string.Equals(candidate, mod.ArchivePath, StringComparison.Ordinal)
+                    ? ModContentKind.Archive
+                    : ModContentKind.Directory;
+                var relocated = _pathRelocator.TryRelocate(full, roots, game.SteamAppId, workshopId, kind);
+                if (relocated.IsValid && !string.IsNullOrWhiteSpace(relocated.Path))
+                {
+                    return NormalizeModPath(relocated.Path);
+                }
             }
         }
 
