@@ -171,10 +171,6 @@ public sealed class SteamWorkshopHostBackend : IWorkshopSubscribeBackend, IWorks
     }
 
     /// <inheritdoc />
-    public Task<WorkshopBatchItem> TriggerDownloadAsync(ulong publishedFileId, CancellationToken cancellationToken) =>
-        RunBatchAsync(WorkshopBatchOps.Download, publishedFileId, cancellationToken);
-
-    /// <inheritdoc />
     public Task<WorkshopBatchItem> SetDisabledLocallyAsync(ulong publishedFileId, bool disabled, CancellationToken cancellationToken) =>
         RunBatchAsync(disabled ? WorkshopBatchOps.Disable : WorkshopBatchOps.Enable, publishedFileId, cancellationToken);
 

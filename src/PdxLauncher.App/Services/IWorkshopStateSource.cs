@@ -23,12 +23,6 @@ public interface IWorkshopStateSource
     /// <returns>订阅列表结果；不可用时返回带原因的空结果。</returns>
     Task<SteamHostSubscribedResult> ReadSubscribedAsync(CancellationToken cancellationToken);
 
-    /// <summary>触发一条工坊条目的下载（Steam 侧立即排队，高优先级）。</summary>
-    /// <param name="publishedFileId">工坊条目 id。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>该条结果。</returns>
-    Task<WorkshopBatchItem> TriggerDownloadAsync(ulong publishedFileId, CancellationToken cancellationToken);
-
     /// <summary>在 Steam 里把一条工坊条目设为本地禁用 / 解除禁用（订阅关系保留）。</summary>
     /// <param name="publishedFileId">工坊条目 id。</param>
     /// <param name="disabled">true=禁用，false=解除。</param>
