@@ -134,6 +134,11 @@ internal static class Keys
     public const string CommonUnknown = "CommonUnknown";
     public const string ModlibVersionSupportDeclared = "ModlibVersionSupportDeclared";
     public const string ModlibVersionSupportBelow = "ModlibVersionSupportBelow";
+    public const string ModlibOpenDetail = "ModlibOpenDetail";
+    public const string ModlibDetailNoWorkshop = "ModlibDetailNoWorkshop";
+    public const string ModlibDetailSteamUnresolved = "ModlibDetailSteamUnresolved";
+    public const string ModlibDetailPdxUnresolved = "ModlibDetailPdxUnresolved";
+    public const string ModlibDetailUnknownSource = "ModlibDetailUnknownSource";
     public const string ModsAddPageSourceFilterAll = "ModsAddPageSourceFilterAll";
     public const string ModsAddPageSourceFilterLocal = "ModsAddPageSourceFilterLocal";
     public const string ModsAddPageSourceFilterSubscribed = "ModsAddPageSourceFilterSubscribed";

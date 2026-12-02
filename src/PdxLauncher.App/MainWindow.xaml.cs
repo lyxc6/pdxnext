@@ -360,6 +360,7 @@ public sealed partial class MainWindow : Window
         if (_modsPage is not null)
         {
             _modsPage.AddModsRequested -= OnAddModsRequested;
+            _modsPage.DetailRequested -= OnWorkshopDetailRequested;
             _modsPage = null;
         }
 
@@ -412,6 +413,7 @@ public sealed partial class MainWindow : Window
         {
             _modsPage = modsPage;
             modsPage.AddModsRequested += OnAddModsRequested;
+            modsPage.DetailRequested += OnWorkshopDetailRequested;
         }
 
         if (content is AddModsPage addModsPage)
@@ -794,6 +796,7 @@ public sealed partial class MainWindow : Window
             if (_modsPage is not null)
             {
                 _modsPage.AddModsRequested -= OnAddModsRequested;
+                _modsPage.DetailRequested -= OnWorkshopDetailRequested;
                 _modsPage = null;
             }
 

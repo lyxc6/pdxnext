@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using PdxLauncher.App.Localization;
 using PdxLauncher.Core.Configuration;
 using PdxLauncher.Core.Contracts;
+using PdxLauncher.Core.Playsets;
 
 /// <summary>
 /// 播放集列表里的一行。Core 的 <see cref="PlaySetMod"/> 是不可变 record，
@@ -56,6 +57,8 @@ public sealed class ModRowViewModel : LocalizedObservableObject
         RequiredVersion = mod.RequiredVersion;
         SteamId = mod.SteamId;
         _source = mod.Source;
+        WorkshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
+        WorkshopRef = ModWorkshopRef.Resolve(mod.SteamId, mod.GameRegistryId, mod.Source);
         _status = mod.Status;
         _isEnabled = mod.Enabled;
         _position = mod.Position;
@@ -89,6 +92,23 @@ public sealed class ModRowViewModel : LocalizedObservableObject
 
     /// <summary>Steam 创意工坊物品 id；没有（本地 mod / 老库）时为 null。</summary>
     public string? SteamId { get; }
+
+    /// <summary>Steam 创意工坊物品 id（解析口径与「在浏览器中打开」一致）。</summary>
+    public string? WorkshopId { get; }
+
+    /// <summary>这一行对应的工坊引用（平台 + 编号）：右键「打开详情页」时用它建详情行。</summary>
+    public ModWorkshopRef WorkshopRef { get; }
+
+    /// <summary>是否有创意工坊页面（决定「在浏览器中打开」菜单项是否可用）。</summary>
+    public bool HasWorkshopPage => !string.IsNullOrWhiteSpace(WorkshopId);
+
+    /// <summary>能否进创意工坊详情页（决定「打开详情页」菜单项是否可用）。</summary>
+    public bool HasWorkshopDetail => WorkshopRef.CanOpen;
+
+    /// <summary>「打开详情页」菜单文案：不可用时换成说明为什么打不开。</summary>
+    public string RowMenuOpenDetailText => WorkshopRef.CanOpen
+        ? T(Keys.ModlibOpenDetail)
+        : WorkshopRef.StatusTextKey is { Length: > 0 } statusKey ? T(statusKey) : T(Keys.ModlibOpenDetail);
 
     /// <summary>列表左侧的序号（position + 1），从 1 开始给人看。</summary>
     public string PositionText => (_position + 1).ToString(CultureInfo.InvariantCulture);
@@ -177,6 +197,12 @@ public sealed class ModRowViewModel : LocalizedObservableObject
 
     /// <summary>右键菜单「在 Steam 中打开」的自动化 Id。</summary>
     public string OpenSteamMenuAutomationId => "modOpenSteam_" + ModId.ToString("N");
+
+    /// <summary>右键菜单「打开详情页」的自动化 Id。</summary>
+    public string OpenDetailMenuAutomationId => "modOpenDetail_" + ModId.ToString("N");
+
+    /// <summary>右键菜单「在浏览器中打开」的自动化 Id。</summary>
+    public string OpenBrowserMenuAutomationId => "modOpenBrowser_" + ModId.ToString("N");
 
     /// <summary>右键菜单「复制注册 ID」的自动化 Id。</summary>
     public string CopyIdMenuAutomationId => "modCopyId_" + ModId.ToString("N");
