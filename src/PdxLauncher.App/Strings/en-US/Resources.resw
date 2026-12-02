@@ -1987,17 +1987,11 @@
   <data name="ModlibSteamActionFailed" xml:space="preserve">
     <value>Steam action failed: {0}</value>
   </data>
-  <data name="ModlibSteamDisableName" xml:space="preserve">
-    <value>Disable in Steam</value>
-  </data>
   <data name="ModlibSteamDownloadName" xml:space="preserve">
     <value>Download via Steam</value>
   </data>
   <data name="ModlibSteamDownloadRequested" xml:space="preserve">
     <value>Asked Steam to download: {0}</value>
-  </data>
-  <data name="ModlibSteamEnableName" xml:space="preserve">
-    <value>Enable in Steam</value>
   </data>
   <data name="ModlibSteamStateDisabled" xml:space="preserve">
     <value>Disabled in Steam</value>
@@ -2024,7 +2018,7 @@
     <value>Update available</value>
   </data>
   <data name="ModlibSteamWriteDisabled" xml:space="preserve">
-    <value>Write access is off: turn on "Steam Workshop direct access" in Settings to download or disable via Steam.</value>
+    <value>Write access is off: turn on "Steam Workshop direct access" in Settings to download via Steam.</value>
   </data>
   <data name="ModlibSubscribedOn" xml:space="preserve">
     <value>Subscribed {0}</value>
