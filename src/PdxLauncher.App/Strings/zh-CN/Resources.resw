@@ -1984,15 +1984,6 @@
   <data name="ModlibStatusOpenedSteam" xml:space="preserve">
     <value>已在 Steam 中打开 {0}</value>
   </data>
-  <data name="ModlibSteamActionFailed" xml:space="preserve">
-    <value>Steam 操作失败：{0}</value>
-  </data>
-  <data name="ModlibSteamDownloadName" xml:space="preserve">
-    <value>让 Steam 下载</value>
-  </data>
-  <data name="ModlibSteamDownloadRequested" xml:space="preserve">
-    <value>已让 Steam 开始下载：{0}</value>
-  </data>
   <data name="ModlibSteamStateDisabled" xml:space="preserve">
     <value>Steam 本地已禁用</value>
   </data>
@@ -2016,9 +2007,6 @@
   </data>
   <data name="ModlibSteamStateUpdateNeeded" xml:space="preserve">
     <value>Steam 有更新</value>
-  </data>
-  <data name="ModlibSteamWriteDisabled" xml:space="preserve">
-    <value>写操作没打开：到设置里开启「Steam 工坊直连订阅」后才能让 Steam 下载。</value>
   </data>
   <data name="ModlibSubscribedOn" xml:space="preserve">
     <value>已订阅 {0}</value>

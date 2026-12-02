@@ -14,7 +14,7 @@
         每行显示缩略图、名称、大小 / 订阅时间、mod 自己声明的支持版本与播放集归属；
         本地 mod、库里状态不是 ready_to_play 的 mod，以及声明的支持版本低于当前游戏版本的 mod
         带三角提示图标，提示内容只讲「支持哪个版本 / 与当前版本对不对得上」。
-        行尾三个图标按钮：打开本地文件夹 / 在 Steam 中打开 / 在浏览器中打开（不可用时置灰）。
+        行尾四个图标按钮：打开详情页 / 打开本地文件夹 / 在 Steam 中打开 / 在浏览器中打开（不可用时置灰）。
         所有交互控件都带 AutomationProperties.AutomationId，便于 UI 自动化与无障碍。
     -->
     <Grid x:Name="LayoutRoot"
@@ -152,11 +152,6 @@
                                         Click="OnOpenBrowserClick"
                                         IsEnabled="{x:Bind HasWorkshopPage, Mode=OneTime}"
                                         AutomationProperties.AutomationId="menuModLibraryOpenBrowser" />
-                                    <MenuFlyoutItem
-                                        Text="{x:Bind L.ModlibSteamDownloadName, Mode=OneWay}"
-                                        Click="OnSteamDownloadClick"
-                                        IsEnabled="{x:Bind CanTriggerSteamDownload, Mode=OneTime}"
-                                        AutomationProperties.AutomationId="menuModLibrarySteamDownload" />
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem
                                         Text="{x:Bind L.CommonPageRefresh, Mode=OneWay}"
@@ -366,20 +361,6 @@
                                         <FontIcon Glyph="&#xE774;" FontSize="16" />
                                     </Button>
 
-                                    <!-- 让 Steam 立刻下载这条（工坊条目 + 尚未安装 + 不在下载中） -->
-                                    <Button Width="32"
-                                            Height="32"
-                                            Padding="0"
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Click="OnSteamDownloadClick"
-                                            IsEnabled="{x:Bind CanTriggerSteamDownload, Mode=OneTime}"
-                                            ToolTipService.ToolTip="{x:Bind L.ModlibSteamDownloadName, Mode=OneWay}"
-                                            AutomationProperties.AutomationId="{x:Bind SteamDownloadAutomationId, Mode=OneTime}"
-                                            AutomationProperties.Name="{x:Bind L.ModlibSteamDownloadName, Mode=OneWay}"
-                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshopPage), Mode=OneTime}">
-                                        <FontIcon Glyph="&#xE896;" FontSize="16" />
-                                    </Button>
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
