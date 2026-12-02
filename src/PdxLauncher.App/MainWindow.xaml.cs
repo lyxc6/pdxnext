@@ -319,6 +319,7 @@ public sealed partial class MainWindow : Window
                 SyncSelectedNavItem(tag);
             }
 
+            UpdateContentScrimVisibility();
             UpdateTitleBar();
         }
         catch (Exception ex)
@@ -1639,6 +1640,19 @@ public sealed partial class MainWindow : Window
             ShellBackgroundBrush.ImageSource is not null,
             enabled,
             TitleBarTheme.IsHighContrast())
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        UpdateContentScrimVisibility();
+    }
+
+    /// <summary>
+    /// 刷新内容区基础遮罩显隐：有背景图、且当前页不是主页时显示。
+    /// 主页保留整图主视觉；没有背景图时不叠加任何遮罩（退回纯色底）。
+    /// </summary>
+    private void UpdateContentScrimVisibility()
+    {
+        var isHome = ContentFrame.CurrentSourcePageType == typeof(HomePage);
+        ContentScrim.Visibility = ShellBackgroundBrush.ImageSource is not null && !isHome
             ? Visibility.Visible
             : Visibility.Collapsed;
     }

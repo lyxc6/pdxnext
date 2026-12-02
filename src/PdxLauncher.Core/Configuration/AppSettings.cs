@@ -145,8 +145,8 @@ public sealed class AppSettings
     public string? BackgroundDisplayMode { get; set; }
 
     /// <summary>
-    /// 内容页背景纱（默认关）：开启后恢复 PdxPageVeilBrush，关闭时页面直接露出整窗背景。
-    /// 高对比度主题始终保持黑色纱，不受此开关影响。
+    /// 背景遮罩（默认关）：开启后在整窗与内容页叠加额外压暗层；关闭时仍有内容区基础可读性遮罩，
+    /// 背景图保持可见但文字可读。高对比度主题始终保持黑色遮罩，不受此开关影响。
     /// </summary>
     public bool PageVeilEnabled { get; set; }
 
