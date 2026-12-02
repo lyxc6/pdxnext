@@ -2,6 +2,7 @@ using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.Games;
 using PdxLauncher.Core.LoadFiles;
+using PdxLauncher.Core.Steam;
 
 namespace PdxLauncher.Core.Playsets;
 
@@ -16,6 +17,9 @@ public enum ModPathRepairKind
 
     /// <summary>V0 的注册 ID 为空，生成指针文件并回填 <c>gameRegistryId</c>。</summary>
     FillRegistryId,
+
+    /// <summary>库里的绝对路径因库搬迁 / 移动硬盘失效，但能在新库里按工坊 id / 相对尾巴找回，把库里的路径改成新路径。</summary>
+    Relocate,
 }
 
 /// <summary>一条待确认的 Mod 修复建议。</summary>
@@ -64,12 +68,14 @@ public sealed class ModPathRepairer
     private readonly IPlaySetRepository _playSets;
     private readonly IModCatalog _catalog;
     private readonly IAppLogger _logger;
+    private readonly ModPathRelocator _pathRelocator;
 
     public ModPathRepairer(
         IFileSystem fileSystem,
         IPlaySetRepository playSets,
         IModCatalog catalog,
-        IAppLogger logger)
+        IAppLogger logger,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(playSets);
@@ -79,6 +85,11 @@ public sealed class ModPathRepairer
         _playSets = playSets;
         _catalog = catalog;
         _logger = logger;
+        _pathRelocator = pathRelocator
+            ?? new ModPathRelocator(
+                fileSystem,
+                logger,
+                () => new LibrarySnapshot(() => new SteamLibraryLocator(fileSystem, logger).FindLibraries()));
     }
 
     /// <summary>找出当前游戏下所有值得修的路径问题。</summary>
@@ -176,6 +187,24 @@ public sealed class ModPathRepairer
                     null,
                     workshopDir,
                     workshopDir is null ? ModLoadRules.WarnNoPath : null));
+                continue;
+            }
+
+            // 路径存在但磁盘上找不到（库搬迁 / 移动硬盘 / 换盘）：按工坊 id / 相对尾巴在新库找回。
+            // 订阅与本地都处理，但 Relocate 只改库里的路径、绝不 MoveDirectory（订阅内容是 Steam 管的，#20）。
+            // 只处理目录型（压缩包型的重定位在读取与保存写盘侧已完成，这里避免误清 archivePath）。
+            var stalePath = entry.DirPath;
+            if (hasDir && !string.IsNullOrWhiteSpace(stalePath)
+                && !_fileSystem.DirectoryExists(stalePath))
+            {
+                var relocated = TryRelocatePath(game, stalePath!, entry.SteamId, entry.GameRegistryId);
+                repairs.Add(new ModPathRepair(
+                    entry.ModId,
+                    entry.Name,
+                    ModPathRepairKind.Relocate,
+                    stalePath,
+                    relocated,
+                    relocated is null ? ModLoadRules.WarnMissingPath : null));
                 continue;
             }
 
@@ -352,6 +381,20 @@ public sealed class ModPathRepairer
             fixedCount++;
         }
 
+        // 第三步（仅 V0）：库里的路径与磁盘 <c>ugc_*.mod</c> 指针里的 path= 是两份数据，
+        // 只改库不改指针，游戏仍然读旧盘路径。把指向已失效旧路径的指针一并改写成新路径。
+        if (game.Format == LoadFileFormat.DlcLoadV0)
+        {
+            foreach (var repair in actionable)
+            {
+                if (repair.Kind == ModPathRepairKind.Relocate
+                    && !string.IsNullOrWhiteSpace(repair.SuggestedPath))
+                {
+                    RewritePointerPaths(game, repair.CurrentPath, repair.SuggestedPath!);
+                }
+            }
+        }
+
         if (_catalog is IScanCacheInvalidator invalidator)
         {
             // 目录改名后扫描缓存里的路径全过期了，不清掉会在页面上看到旧路径。
@@ -411,6 +454,92 @@ public sealed class ModPathRepairer
                 _logger.Error("回滚 mod 目录改名失败：" + to + " -> " + from, ex);
             }
         }
+    }
+
+    /// <summary>把失效的旧目录路径按工坊 id / 相对尾巴重定位到新库；找到返回新路径，找不到返回 null。</summary>
+    private string? TryRelocatePath(GameInstallation game, string stalePath, string? steamId, string? registryId)
+    {
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
+        var workshopId = SteamWorkshop.GetWorkshopId(steamId, registryId);
+        var result = _pathRelocator.TryRelocate(stalePath, roots, game.SteamAppId, workshopId, ModContentKind.Directory);
+        return result.IsValid ? result.Path : null;
+    }
+
+    /// <summary>
+    /// 把 gameDataDir\mod 下 path= 指向 <paramref name="stalePath"/> 的指针文件改写成 <paramref name="newPath"/>。
+    /// 只动 path= 一行，保留其它键；写失败只记 Warn（库已经更新，游戏下次扫描也能靠库里的新路径）。
+    /// </summary>
+    private void RewritePointerPaths(GameInstallation game, string? stalePath, string newPath)
+    {
+        if (string.IsNullOrWhiteSpace(stalePath) || string.IsNullOrWhiteSpace(game.ModDir))
+        {
+            return;
+        }
+
+        var modDir = game.ModDir;
+        if (!_fileSystem.DirectoryExists(modDir))
+        {
+            return;
+        }
+
+        IEnumerable<string> pointers;
+        try
+        {
+            pointers = _fileSystem.EnumerateFiles(modDir, "*.mod", recursive: false).ToArray();
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var normalizedStale = stalePath.Replace('/', '\\').TrimEnd('\\');
+        foreach (var pointer in pointers)
+        {
+            try
+            {
+                var text = _fileSystem.ReadAllText(pointer);
+                var replaced = ReplacePointerPath(text, normalizedStale, newPath);
+                if (replaced is not null)
+                {
+                    _fileSystem.WriteAllTextAtomic(pointer, replaced);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.Warn("改写 .mod 指针 path= 失败：" + pointer + "：" + ex.Message);
+            }
+        }
+    }
+
+    private static string? ReplacePointerPath(string text, string normalizedStale, string newPath)
+    {
+        var changed = false;
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            if (!trimmed.StartsWith("path=", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var value = trimmed["path=".Length..].Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+            if (!string.Equals(value, normalizedStale, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var prefix = line[..(line.Length - line.TrimStart().Length)];
+            lines[i] = prefix + "path=\"" + newPath.Replace('\\', '/') + "\"";
+            changed = true;
+        }
+
+        return changed ? string.Join('\n', lines) : null;
     }
 
     private string? FindScannedDir(IReadOnlyList<PlaySetMod> scanned, ModLibraryEntry entry)
@@ -498,6 +627,9 @@ public sealed class ModPathRepairer
         }
 
         var workshopId = SteamWorkshop.GetWorkshopId(null, repair.SuggestedRegistryId);
+        // FillRegistryId 的 CurrentPath 是 mod 目录，SuggestedPath 是「要生成的指针文件路径」，
+        // 所以指针里的 path= 必须指向 CurrentPath（目录），不能指向 SuggestedPath（否则指到 .mod 文件本身）。
+        // Relocate 场景改写「已存在」指针的 path= 由 RewritePointerPaths 负责。
         var path = (repair.CurrentPath ?? string.Empty).Replace('\\', '/');
         kept.Add("path=\"" + path + "\"");
         if (!string.IsNullOrWhiteSpace(workshopId))

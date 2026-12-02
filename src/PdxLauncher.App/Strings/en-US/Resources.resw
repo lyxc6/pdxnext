@@ -2374,6 +2374,9 @@
   <data name="ModsRepairRegistryHint" xml:space="preserve">
     <value>Fill registry ID (create workshop pointer)</value>
   </data>
+  <data name="ModsRepairRelocateHint" xml:space="preserve">
+    <value>Relocate path (found in a new Steam library after it moved)</value>
+  </data>
   <data name="ModsRepairInvalidName" xml:space="preserve">
     <value>Only ASCII letters, digits, underscore, dot and hyphen are allowed</value>
   </data>

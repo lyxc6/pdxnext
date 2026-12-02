@@ -28,7 +28,8 @@ public sealed partial class DlcPage : Page
         _viewModel = new DlcViewModel(new PlaySetEditor(
             AppServices.PlaySets,
             AppServices.LoadFiles,
-            AppServices.Logger));
+            AppServices.Logger,
+            AppServices.PathRelocator));
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingDlc, nameof(DlcViewModel.IsBusy));
         _globalBusyBinding.Refresh();
 

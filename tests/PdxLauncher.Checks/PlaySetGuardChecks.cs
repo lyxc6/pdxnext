@@ -155,7 +155,7 @@ public static class PlaySetGuardChecks
         try
         {
             var sqlite = new PlaySetRepository(fs, logger, clock);
-            var json = new PlaysetsJsonRepository(fs, logger, new ModCatalog(fs, logger), new DlcCatalog(fs, logger));
+            var json = new PlaysetsJsonRepository(fs, logger, new ModCatalog(fs, logger, libraries: new PdxLauncher.Core.Steam.LibrarySnapshot(() => Array.Empty<string>())), new DlcCatalog(fs, logger));
             var config = new PlaysetConfigRepository(fs, logger, clock);
             var router = new PlaySetRepositoryRouter(sqlite, json, config, fs, logger);
 

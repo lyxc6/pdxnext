@@ -243,7 +243,7 @@ CK3 的 playsets_dlcs 为空 ⇒ disabled_dlcs: []，与真机文件一致。
   - legacy：`.mod` 是行级替换 —— `LegacyDescriptorText` 解析出顶层 `key=value` 的**值区间**单独替换，注释、未知键、`path` 与缩进都不动；缺的键补在 `name` 所在行之后（没有 name 就补在文件头）。外层 `<folder>.mod` 与 `<folder>/descriptor.mod` 两份一起写（顺序：先内层后外层），内容没变的文件不重写；
   - V3/EU5：`JsonNode` 解析后只 set 上面几个属性，`id`、`relationships`、`game_custom_data` 等未知键保留；坏 JSON 返回 `invalid-json` 且不写盘；
   - 写盘走 `IFileSystem.WriteAllTextAtomic`（临时文件 + rename），双文件时第二个失败会把已写的回滚；JSON 缩进后统一成 `\n` 结尾（System.Text.Json 在 Windows 默认缩进是 `\r\n`，不归一会让同一文件在不同机器上反复整篇改写）。
-- 缩略图解析（`ModThumbnailResolver`，Mod 库与播放集共用一套）：候选**目录**依次是 `dirPath` → `archivePath` 所在目录 → 把 `dirPath` 里 `steamapps\workshop\content\<appid>\<modId>` 这段尾巴重新拼到每个 Steam 库根 → `steamapps\workshop\content\<game.SteamAppId>\<steamId 或 gameRegistryId 里的 ugc_<id>>` → `InstallRoot\..\..` 当 steamapps 根再试一遍（Stellaris 的 `dirPath` 停在旧盘 E:\，mod 实际在 F:\，靠这一层重定位）。**每个候选目录内**先试 `picture`，再扫目录，两级顺序都是「先 mod 根目录，再 `.metadata` 子目录」：① `<dir>\<picture>` → ② `<dir>\<picture 的文件名>`（picture 带子目录但被摊平）→ ③ `<dir>\.metadata\<picture>` → ④ `<dir>\.metadata\<picture 的文件名>` → ⑤ `<dir>\thumbnail*` → ⑥ `<dir>\.metadata\thumbnail*`；`thumbnail*` 里精确的 `thumbnail.png` 优先，其它 `thumbnail.<jpg|jpeg|bmp|gif|webp|dds>` 次之（`.pdn/.psd/.xcf` 不算图）。全 miss 才用 sqlite 的 `thumbnailPath`（官方 `.launcher-cache`，须真实存在）。**EU5 的封面 22/22 都在 `.metadata\thumbnail.png`**，只有 6 个在根目录另有副本 —— 所以 `.metadata` 这一级是必需的；CK3 / Stellaris / EU4 的工坊目录里没有任何 `.metadata`，这一级在它们那里不产生枚举。**不改写 `dirPath`**：加载文件 V1_1 与播放集 `dir:` 匹配键都依赖它。
+- 缩略图解析（`ModThumbnailResolver`，Mod 库与播放集共用一套）：候选**目录**依次是 `dirPath` → `archivePath` 所在目录 → 把 `dirPath` 里 `steamapps\workshop\content\<appid>\<modId>` 这段尾巴重新拼到每个 Steam 库根 → `steamapps\workshop\content\<game.SteamAppId>\<steamId 或 gameRegistryId 里的 ugc_<id>>` → `InstallRoot\..\..` 当 steamapps 根再试一遍（Stellaris 的 `dirPath` 停在旧盘 E:\，mod 实际在 F:\，靠这一层重定位）。**每个候选目录内**先试 `picture`，再扫目录，两级顺序都是「先 mod 根目录，再 `.metadata` 子目录」：① `<dir>\<picture>` → ② `<dir>\<picture 的文件名>`（picture 带子目录但被摊平）→ ③ `<dir>\.metadata\<picture>` → ④ `<dir>\.metadata\<picture 的文件名>` → ⑤ `<dir>\thumbnail*` → ⑥ `<dir>\.metadata\thumbnail*`；`thumbnail*` 里精确的 `thumbnail.png` 优先，其它 `thumbnail.<jpg|jpeg|bmp|gif|webp|dds>` 次之（`.pdn/.psd/.xcf` 不算图）。全 miss 才用 sqlite 的 `thumbnailPath`（官方 `.launcher-cache`，须真实存在）。**EU5 的封面 22/22 都在 `.metadata\thumbnail.png`**，只有 6 个在根目录另有副本 —— 所以 `.metadata` 这一级是必需的；CK3 / Stellaris / EU4 的工坊目录里没有任何 `.metadata`，这一级在它们那里不产生枚举。缩略图解析本身只读、**不改写 `dirPath`**；真正把 `dirPath` 从旧库搬到新库由下一节的 `ModPathRelocator` 负责（见 §5.1）。
 - 联网补图（可选，`ModThumbnailService`）：本地解析不到时用 `mods.thumbnailUrl` 下载（域名
   `images.steamusercontent.com`，已加入 `OnlineHosts` 白名单），落 `<程序目录>\data\mod-cache\mod-thumbnails\<modId N>.<ext>`，
   索引 `mod-cache\mod-thumbnails.json` = `{version, entries: {<modId N>: {url, fileName, fetchedUtc, failedUtc}}}`。
@@ -253,6 +253,19 @@ CK3 的 playsets_dlcs 为空 ⇒ disabled_dlcs: []，与真机文件一致。
 - mods_registry.json（CK3 146,847 B / Stellaris 116,349 B，V3 无）**是只读遗留**：官方新版只读它并在迁移后删除。
 
 Workshop 目录：<steamapps>\workshop\content\<appid> —— 529340=42 项、1158310=384 项、281990=307 项、255710=85 项。
+
+### 5.1 Steam 库搬迁 / 多库 / 离线下的 mod 路径重定位（`ModPathRelocator`）
+
+库里的 `dirPath` / `archivePath` 是绝对路径；玩家把 Steam 库从 D: 搬到 F:、挂载移动硬盘、装多个库或临时离线后，这些旧路径会集体失效（早期实测 313 行只有 2 行仍有效）。约定：
+
+- **有效 = 内容校验**：候选目录必须含 `descriptor.mod`（其中 `remote_file_id`/`steamId` 与工坊 id 一致）或 `.metadata/metadata.json`；空目录 / 错盘同名不算有效，避免把空骨架当 mod。
+- **候选顺序（确定性 tie-break，禁止仅按注入序）**：装这个游戏的库（`InstallRoot\..\..` 上溯出的库根）→ 原路径（有效即用）→ 把旧路径里 `steamapps\workshop\content\<appid>\<id>` 尾巴拼到各库根 → `steamapps\workshop\content\<SteamAppId>\<工坊 id>` → 本地 mod 相对 `gameDataDir`/`ModDir` 的尾巴 → 跨库按叶子目录名兜底。`OrdinalIgnoreCase` 去重但保留首次出现的真实大小写。
+- **失败即 `Path=null`**：写盘侧遇到解析失败一律「跳过 + `WarnMissingPath`」，**绝不回写旧盘路径**；V0（只写 `gameRegistryId`）不因路径缺失跳过，V1/V1_1 目录型/压缩包型解析失败会从加载文件里剔除。
+- **身份统一**：`ModIdentity` 用 `注册 id → 工坊 id → 相对目录 → id` 作匹配键，`MergeWithCatalog` 用别名集合（reg/steam/relative-tail/dir）兜底，所以库搬家后同一 mod 不会在播放集里重复；本地 mod 的 `ModId` 取「gameId + 相对 ModDir 路径 + 名称」的哈希，盘符变但 Guid 不变。
+- **库来源单一**：`LibrarySnapshot`（可 `Invalidate()`）替代旧的 `Lazy`/`??=`，缩略图 / 目录扫描 / 播放集路由 / 路径重定位共享同一份；`SteamLibraryLocator.FindLibraries` 除注册表 + vdf 外，还合并「上次成功提示」(`SteamLibraryHintStore`) + Steam 默认位置自举 + Paradox 独立库，离线也能找回。
+- **读边界重定位**：`PlaySetRepositoryRouter.GetPlaySetModsAsync/GetModLibraryAsync` 对官方库与自有库统一重定位，是唯一读闸门；`PlaySetEditor.SaveAsync` / `ActivePlaySetLoadFileWriter` 写库与写 `content_load.json` 前再重定位一次；EU5 `PlaysetsJsonRepository.ResolveModPath` 写回前也重定位。
+- **修复入口**：`ModPathRepairer` 的 `Relocate` 只改库里路径 + V0 改写 `ugc_*.mod` 的 `path=`；订阅 mod 只告警、绝不 `MoveDirectory`（内容是 Steam 管的）。
+
 
 **Cities: Skylines 的 mod 不走这套**（2026-10-30 实测）：没有 `.mod` 描述符，也没有 `manifest.txt`。
 内置 mod 在 `<root>\Files\Mods\<Name>\`（`Source\<Name>.cs` + 可选已编译 `<Name>.dll`），

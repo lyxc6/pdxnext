@@ -28,37 +28,47 @@ public static class ActivePlaySetLoadFileWriter
             return AppResult<bool>.Ok(true);
         }
 
-        var playSet = await AppServices.PlaySets
-            .GetActivePlaySetAsync(game, cancellationToken)
-            .ConfigureAwait(false);
-        if (playSet is null)
+        // 与 Mods 自动保存、DLC 保存共用同一把闸门：三者都「先读现状再整份写」，并发会互相覆盖。
+        await AppServices.PlaySetSaveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return AppResult<bool>.Fail(ErrorKind.NotFound, "no-active-playSet");
+            var playSet = await AppServices.PlaySets
+                .GetActivePlaySetAsync(game, cancellationToken)
+                .ConfigureAwait(false);
+            if (playSet is null)
+            {
+                return AppResult<bool>.Fail(ErrorKind.NotFound, "no-active-playSet");
+            }
+
+            // Router 读边界已重定位；这里再传 relocator 让 BuildLoadFileContent 也对解析失败兜底（绝不写旧盘路径）。
+            var mods = await AppServices.PlaySets
+                .GetPlaySetModsAsync(game, playSet.Id, cancellationToken)
+                .ConfigureAwait(false);
+            var savedDlcs = await AppServices.PlaySets
+                .GetPlaySetDlcsAsync(game, playSet.Id, cancellationToken)
+                .ConfigureAwait(false);
+            var dlcCatalog = await AppServices.Dlcs
+                .DiscoverAsync(game, cancellationToken)
+                .ConfigureAwait(false);
+            var dlcs = PlaySetEditor.MergeDlcs(savedDlcs, dlcCatalog);
+
+            var plan = PlaySetEditor.BuildLoadFileContent(game, mods, dlcs, dlcCatalog, AppServices.PathRelocator);
+            await AppServices.LoadFiles
+                .WriteAsync(game, plan.Content, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (plan.Skipped.Count > 0)
+            {
+                AppServices.Logger.Warn(
+                    "加载文件跳过 " + plan.Skipped.Count + " 个 mod（gameId=" + game.GameId + "）："
+                    + string.Join(", ", plan.Skipped.Select(static m => m.Name + " [" + m.ModId.ToString("N") + "]")));
+            }
+
+            return AppResult<bool>.Ok(true);
         }
-
-        var mods = await AppServices.PlaySets
-            .GetPlaySetModsAsync(game, playSet.Id, cancellationToken)
-            .ConfigureAwait(false);
-        var savedDlcs = await AppServices.PlaySets
-            .GetPlaySetDlcsAsync(game, playSet.Id, cancellationToken)
-            .ConfigureAwait(false);
-        var dlcCatalog = await AppServices.Dlcs
-            .DiscoverAsync(game, cancellationToken)
-            .ConfigureAwait(false);
-        var dlcs = PlaySetEditor.MergeDlcs(savedDlcs, dlcCatalog);
-
-        var plan = PlaySetEditor.BuildLoadFileContent(game, mods, dlcs, dlcCatalog);
-        await AppServices.LoadFiles
-            .WriteAsync(game, plan.Content, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (plan.Skipped.Count > 0)
+        finally
         {
-            AppServices.Logger.Warn(
-                "加载文件跳过 " + plan.Skipped.Count + " 个 mod（gameId=" + game.GameId + "）："
-                + string.Join(", ", plan.Skipped.Select(static m => m.Name + " [" + m.ModId.ToString("N") + "]")));
+            AppServices.PlaySetSaveGate.Release();
         }
-
-        return AppResult<bool>.Ok(true);
     }
 }

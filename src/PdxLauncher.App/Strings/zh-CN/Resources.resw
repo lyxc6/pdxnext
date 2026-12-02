@@ -2374,6 +2374,9 @@
   <data name="ModsRepairRegistryHint" xml:space="preserve">
     <value>补注册 ID（生成工坊指针）</value>
   </data>
+  <data name="ModsRepairRelocateHint" xml:space="preserve">
+    <value>重定位路径（Steam 库搬家后在新库找回）</value>
+  </data>
   <data name="ModsRepairInvalidName" xml:space="preserve">
     <value>目录名只能用 ASCII 字母、数字、下划线、点、连字符</value>
   </data>

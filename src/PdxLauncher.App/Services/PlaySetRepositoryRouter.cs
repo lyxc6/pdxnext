@@ -25,6 +25,7 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
     private readonly IAppLogger _logger;
     private readonly IPlaySetRepository? _own;
     private readonly LauncherDbProjector? _projector;
+    private readonly ModPathRelocator? _pathRelocator;
 
     /// <summary>
     /// 创建路由。
@@ -36,6 +37,7 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
     /// <param name="logger">兜底命中时留一条 Warn。</param>
     /// <param name="own">自有库实现；官方库不存在时接管 sqlite 格式的游戏。null 时退化为旧行为。</param>
     /// <param name="projector">官方库 ↔ 自有库搬运器；null 时不做同步。</param>
+    /// <param name="pathRelocator">读边界重定位器；null 时不重定位（自检 / 旧调用点）。</param>
     public PlaySetRepositoryRouter(
         IPlaySetRepository sqlite,
         IPlaySetRepository playsetsJson,
@@ -43,7 +45,8 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
         IFileSystem fileSystem,
         IAppLogger logger,
         IPlaySetRepository? own = null,
-        LauncherDbProjector? projector = null)
+        LauncherDbProjector? projector = null,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(sqlite);
         ArgumentNullException.ThrowIfNull(playsetsJson);
@@ -58,6 +61,7 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
         _logger = logger;
         _own = own;
         _projector = projector;
+        _pathRelocator = pathRelocator;
     }
 
     /// <summary>按格式挑实现。</summary>
@@ -170,17 +174,102 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
         ReadAsync(game, store => store.GetActivePlaySetAsync(game, cancellationToken), cancellationToken);
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<PlaySetMod>> GetPlaySetModsAsync(
+    public async Task<IReadOnlyList<PlaySetMod>> GetPlaySetModsAsync(
         GameInstallation game,
         Guid playSetId,
-        CancellationToken cancellationToken) =>
-        ReadAsync(game, store => store.GetPlaySetModsAsync(game, playSetId, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var mods = await ReadAsync(game, store => store.GetPlaySetModsAsync(game, playSetId, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return RelocateMods(game, mods);
+    }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<ModLibraryEntry>> GetModLibraryAsync(
+    public async Task<IReadOnlyList<ModLibraryEntry>> GetModLibraryAsync(
         GameInstallation game,
-        CancellationToken cancellationToken) =>
-        ReadAsync(game, store => store.GetModLibraryAsync(game, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var entries = await ReadAsync(game, store => store.GetModLibraryAsync(game, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return RelocateEntries(game, entries);
+    }
+
+    /// <summary>
+    /// 读边界统一重定位：库里旧路径在磁盘上找不到时按工坊 id / 相对尾巴找回新库路径。
+    /// 官方库与自有库都经过这里（<see cref="ReadAsync"/> 已选好 store），是唯一的读闸门。
+    /// </summary>
+    private IReadOnlyList<PlaySetMod> RelocateMods(GameInstallation game, IReadOnlyList<PlaySetMod> mods)
+    {
+        if (_pathRelocator is null || mods.Count == 0)
+        {
+            return mods;
+        }
+
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
+        var result = new List<PlaySetMod>(mods.Count);
+        foreach (var mod in mods)
+        {
+            var current = mod;
+            var workshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
+            var dir = RelocatePath(roots, game, mod.DirPath, workshopId, ModContentKind.Directory);
+            if (dir is not null)
+            {
+                current = current with { DirPath = dir };
+            }
+
+            var archive = RelocatePath(roots, game, mod.ArchivePath, workshopId, ModContentKind.Archive);
+            if (archive is not null)
+            {
+                current = current with { ArchivePath = archive };
+            }
+
+            result.Add(current);
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<ModLibraryEntry> RelocateEntries(GameInstallation game, IReadOnlyList<ModLibraryEntry> entries)
+    {
+        if (_pathRelocator is null || entries.Count == 0)
+        {
+            return entries;
+        }
+
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
+        var result = new List<ModLibraryEntry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            var current = entry;
+            var workshopId = SteamWorkshop.GetWorkshopId(entry.SteamId, entry.GameRegistryId);
+            var dir = RelocatePath(roots, game, entry.DirPath, workshopId, ModContentKind.Directory);
+            if (dir is not null)
+            {
+                current = current with { DirPath = dir };
+            }
+
+            var archive = RelocatePath(roots, game, entry.ArchivePath, workshopId, ModContentKind.Archive);
+            if (archive is not null)
+            {
+                current = current with { ArchivePath = archive };
+            }
+
+            result.Add(current);
+        }
+
+        return result;
+    }
+
+    private string? RelocatePath(RelocationRoots roots, GameInstallation game, string? path, string? workshopId, ModContentKind kind)
+    {
+        if (_pathRelocator is null || string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var relocated = _pathRelocator.TryRelocate(path, roots, game.SteamAppId, workshopId, kind);
+        return relocated.IsValid ? relocated.Path : null;
+    }
 
     /// <inheritdoc />
     public Task<AppResult<int>> RemoveWorkshopModAsync(
