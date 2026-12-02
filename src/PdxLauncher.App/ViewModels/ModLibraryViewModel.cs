@@ -94,10 +94,6 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    /// <summary>是否正在跑一次 Steam 写操作（触发下载）；期间按钮置灰。</summary>
-    [ObservableProperty]
-    private bool _isSteamActionBusy;
-
     /// <summary>工坊转本地是否在途；期间右键菜单可据此防重入。</summary>
     [ObservableProperty]
     private bool _isConvertToLocalBusy;
@@ -204,16 +200,6 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
 
     /// <summary>是否需要显示空状态面板。</summary>
     public bool ShowEmptyState => ShowNoGameHint || ShowNoModsHint;
-
-    /// <summary>
-    /// 当前游戏能不能读 Steam 工坊状态（决定是否显示「刷新 Steam 状态」与行内写操作按钮）。
-    /// Steam 不在、没直连条件、或用户在设置里关掉了状态读取时为 false。
-    /// </summary>
-    public bool HasSteamStates => HasGame && _service.HasSteamStates(Game);
-
-    /// <summary>行内 Steam 写操作是否可用（读得到状态 + 用户打开了写开关）。</summary>
-    public bool CanWriteSteam =>
-        HasSteamStates && AppServices.Settings.SteamWorkshopSubscribeEnabled && !IsSteamActionBusy;
 
     /// <summary>加载 Mod 库：读快照 → 应用搜索 / 排序 → 刷新计数与状态栏。</summary>
     /// <param name="game">当前游戏；null 表示还没在游戏库里选游戏。</param>
@@ -410,81 +396,6 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
             T(Keys.ModlibQuickAddFailed, result.ErrorDetail ?? T(Keys.CommonUnknown)),
         _ => T(Keys.ModlibQuickAddFailed, T(Keys.CommonUnknown)),
     };
-
-    /// <summary>
-    /// 让 Steam 立刻下载这一条。写操作受「在启动器内订阅 / 退订 Steam 工坊」开关约束（默认关）。
-    /// </summary>
-    /// <param name="row">要下载的行。</param>
-    /// <returns>异步任务。</returns>
-    public async Task TriggerSteamDownloadAsync(ModLibraryRowViewModel row)
-    {
-        ArgumentNullException.ThrowIfNull(row);
-
-        if (!AppServices.Settings.SteamWorkshopSubscribeEnabled)
-        {
-            SetStatus(T(Keys.ModlibSteamWriteDisabled));
-            return;
-        }
-
-        if (row.WorkshopId is not { Length: > 0 } workshopId || !ulong.TryParse(workshopId, out var fileId))
-        {
-            return;
-        }
-
-        await RunSteamActionAsync(
-            fileId,
-            static (source, id, ct) => source.TriggerDownloadAsync(id, ct),
-            () => T(Keys.ModlibSteamDownloadRequested, row.Name)).ConfigureAwait(true);
-    }
-
-    /// <summary>
-    /// 跑一次 Steam 写操作：置忙 → 调后端 → 丢缓存 → 重载（徽标跟着变）。
-    /// 失败只落状态栏，不抛给界面。
-    /// </summary>
-    private async Task RunSteamActionAsync(
-        ulong publishedFileId,
-        Func<IWorkshopStateSource, ulong, CancellationToken, Task<WorkshopBatchItem>> action,
-        Func<string>? successText)
-    {
-        var source = _service.ResolveStateSource(Game);
-        if (source is null)
-        {
-            SetStatus(T(Keys.ModlibSteamWriteDisabled));
-            return;
-        }
-
-        IsSteamActionBusy = true;
-        try
-        {
-            var item = await action(source, publishedFileId, CancellationToken.None).ConfigureAwait(true);
-            if (!item.Ok)
-            {
-                SetStatus(T(Keys.ModlibSteamActionFailed, item.Error ?? T(Keys.CommonUnknown)));
-                return;
-            }
-
-            if (WorkshopSourceChooser.ResolveAppId(Game?.SteamAppId, Game?.GameId) is { } appId and > 0)
-            {
-                AppServices.WorkshopStates.Invalidate(appId);
-            }
-
-            if (successText is not null)
-            {
-                SetStatus(successText());
-            }
-
-            await LoadAsync(Game, _pageToken).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            _logger.Warn("Mod 库：Steam 写操作失败（id=" + publishedFileId + "）：" + ex.Message);
-            SetStatus(T(Keys.ModlibSteamActionFailed, ex.Message));
-        }
-        finally
-        {
-            IsSteamActionBusy = false;
-        }
-    }
 
     /// <summary>
     /// 右键菜单「转为本地 mod」：把订阅且有本地内容的 mod 复制成同内容的本地 mod。
@@ -1196,12 +1107,5 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
         OnPropertyChanged(nameof(ShowNoGameHint));
         OnPropertyChanged(nameof(ShowNoModsHint));
         OnPropertyChanged(nameof(ShowEmptyState));
-        OnPropertyChanged(nameof(HasSteamStates));
-        OnPropertyChanged(nameof(CanWriteSteam));
-    }
-
-    partial void OnIsSteamActionBusyChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CanWriteSteam));
     }
 }
