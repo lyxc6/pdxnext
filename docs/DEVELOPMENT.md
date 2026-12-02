@@ -83,6 +83,8 @@ start.cmd /?     :: 打印用法
 
 `start.cmd` 每次都跑增量构建（不猜时间戳、不做短路），改完代码直接双击就是最新版本；
 它自己会 `cd` 到仓库根、自动找 `dotnet`、只在构建或自检失败时停住窗口，成功就悄悄把窗口关掉。
+拉起 `PdxLauncher.App.exe` 走 CreateProcess（`scripts\pdx-app-process.ps1 -Action start`），不经 ShellExecute，
+所以未签名 exe 在 worktree / Low IL 目录里也不会弹「打开文件 - 安全警告」。
 **它和 `scripts\messages.txt` 之外不写任何中文**（顶层 `.cmd` 必须纯 ASCII，见 §7 最后一条）。
 
 ### 给其他对话 / 自动化的入口
@@ -1030,8 +1032,11 @@ icacls . /remove:g "%USERNAME%:(WO)" /T /C /Q
 ```
 
 改完 `icacls .` 应显示 `Mandatory Label\Medium Mandatory Level`，弹窗消失。
-临时绕过：用 `cmd /c start.cmd` 或 `Start-Process start.cmd` 启动（走 CreateProcess，不经 Explorer 的 ShellExecute 校验），
-或直接双击 `PdxLauncher.App.exe`。
+
+**启动 exe 这一步已经不走 ShellExecute**：`start.cmd` / `dev.cmd` / `dev.cmd perf` 都改为
+`scripts\pdx-app-process.ps1 -Action start`（CreateProcess，`UseShellExecute=$false`），所以即使目录仍是
+Low IL，拉起 `PdxLauncher.App.exe` 也不会再弹。仍会弹的只剩「Explorer 双击 `.cmd` 本身」这一跳：
+按上面的 icacls 修，或临时用 `cmd /c start.cmd`。
 
 **跑 `.cmd` 时冒出 `'行文件:' is not recognized as an internal or external command` 一类假报错**
 → 这是 cmd.exe 的**批处理文件字节撕裂**，不是脚本写错了，也不影响构建结果（构建照样

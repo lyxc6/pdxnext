@@ -160,8 +160,16 @@ if not exist "%ROOT%%EXE%" (
 
 call "%ROOT%scripts\msg.cmd" V_START
 call "%ROOT%scripts\msg.cmd" V_EXE "%EXE%"
-powershell -NoProfile -Command "Start-Process -FilePath '%ROOT%%EXE%'" >nul 2>nul
-if errorlevel 1 start "" "%ROOT%%EXE%"
+rem Launch via CreateProcess (UseShellExecute = $false), never ShellExecute.
+rem An unsigned exe in a Low IL directory would otherwise raise the
+rem "Open File - Security Warning" publisher prompt and hang when non-interactive.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROC%" -Action start -Exe "%EXEABS%" >nul 2>nul
+if errorlevel 1 (
+    call "%ROOT%scripts\msg.cmd" V_STARTFAIL "%LOG%"
+    echo DEV_RESULT=FAIL_LAUNCH
+    set "RC=4"
+    goto fail
+)
 call "%ROOT%scripts\msg.cmd" V_WAIT
 
 set "PID="
