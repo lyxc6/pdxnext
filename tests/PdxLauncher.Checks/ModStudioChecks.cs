@@ -67,6 +67,7 @@ public static class ModStudioChecks
         ChecksContext.Check("Stellaris 可创建", ModDescriptorRules.CanCreate("stellaris"));
         ChecksContext.Check("CS2 不可创建", !ModDescriptorRules.CanCreate("cities_skylines_2"));
         ChecksContext.Check("CK3 可发布", ModDescriptorRules.CanPublish("ck3"));
+        ChecksContext.Check("VIC3 可发布", ModDescriptorRules.CanPublish("victoria3"));
         ChecksContext.Check("CS2 没有 Steam 工坊", !ModDescriptorRules.CanPublish("cities_skylines_2"));
         Equal(
             "旧式描述符文案键",
@@ -506,6 +507,29 @@ public static class ModStudioChecks
                 fs.Combine(game.ModDir, "deleted"),
                 fs);
             Equal("过期路径回退到描述符", fs.GetFullPath(modRoot), stale);
+
+            // metadata 家族（V3/EU5）的本地 mod 没有 *.mod 指针：有效目录必须原样保留，
+            // 否则 Mod 创建页会把 DirPath 抹成 null，上传被「没有本地目录」拦住。
+            var v3Game = CreateGame(fs, root, "victoria3", "Victoria 3");
+            var v3ModRoot = Path.Combine(v3Game.ModDir, "v3_mod");
+            fs.EnsureDirectory(Path.Combine(v3ModRoot, ".metadata"));
+            fs.WriteAllTextAtomic(
+                Path.Combine(v3ModRoot, ".metadata", "metadata.json"),
+                "{\"name\":\"V3 Mod\"}");
+            Equal(
+                "V3 有效目录原样保留",
+                fs.GetFullPath(v3ModRoot),
+                LocalModPathResolver.Resolve(v3Game, "V3 Mod", v3ModRoot, fs));
+            ChecksContext.Check(
+                "V3 无目录且无 .mod 指针时不造路径",
+                LocalModPathResolver.Resolve(v3Game, "V3 Mod", null, fs) is null);
+            ChecksContext.Check(
+                "V3 失效目录回溯不到指针时保持 null",
+                LocalModPathResolver.Resolve(
+                    v3Game,
+                    "V3 Mod",
+                    Path.Combine(v3Game.ModDir, "deleted"),
+                    fs) is null);
         }
         finally
         {
