@@ -20,7 +20,8 @@ public sealed record ExceptionInfo(
 }
 
 /// <summary>Mod 的 <c>.metadata/metadata.json</c> 摘要。</summary>
-public sealed record ModMetadata(string? Name, string? Version, string? SupportedGameVersion)
+/// <param name="Id">metadata 的 <c>id</c> 字段原样保留；是否当作工坊编号由调用方判定。</param>
+public sealed record ModMetadata(string? Name, string? Version, string? SupportedGameVersion, string? Id = null)
 {
     /// <summary>空结果。</summary>
     public static ModMetadata Empty { get; } = new(null, null, null);
@@ -234,7 +235,8 @@ public static class CrashLogParser
             return new ModMetadata(
                 ReadString(root, "name"),
                 ReadString(root, "version"),
-                ReadString(root, "supported_game_version") ?? ReadString(root, "supportedGameVersion"));
+                ReadString(root, "supported_game_version") ?? ReadString(root, "supportedGameVersion"),
+                ReadString(root, "id"));
         }
         catch (JsonException)
         {

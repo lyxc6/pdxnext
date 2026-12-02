@@ -53,6 +53,9 @@ public enum CrashFindingCode
 
     // database_conflicts.log：一个 mod 的定义覆盖了另一个
     DatabaseOverride,
+
+    // 日志报错按脚本路径归属到具体 Mod（不限错误类型，兜底专用结论不覆盖的情况）
+    ModScriptErrorAttributed,
 }
 
 /// <summary>
@@ -108,7 +111,8 @@ public sealed record CrashModInfo(
     bool IsArchive,
     bool EnabledKnown,
     bool NonAsciiPath,
-    IReadOnlyList<string> SourceHits)
+    IReadOnlyList<string> SourceHits,
+    string? SteamWorkshopId = null)
 {
     /// <summary>展示名：.metadata 里的 name，缺省时退回目录名。</summary>
     public string DisplayName => !string.IsNullOrWhiteSpace(Name)

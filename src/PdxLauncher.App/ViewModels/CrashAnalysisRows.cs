@@ -38,7 +38,11 @@ public sealed class CrashFindingRowViewModel
         string evidenceHeader,
         string evidenceText,
         bool expandByDefault,
-        string automationId)
+        string automationId,
+        string? modName = null,
+        string? steamWorkshopId = null,
+        string? openDetailText = null,
+        string? openBrowserText = null)
     {
         Title = title;
         Detail = detail;
@@ -49,6 +53,10 @@ public sealed class CrashFindingRowViewModel
         EvidenceText = evidenceText;
         ExpandByDefault = expandByDefault;
         AutomationId = automationId;
+        ModName = modName;
+        SteamWorkshopId = steamWorkshopId;
+        OpenDetailText = openDetailText;
+        OpenBrowserText = openBrowserText;
     }
 
     public string Title { get; }
@@ -74,6 +82,18 @@ public sealed class CrashFindingRowViewModel
     public bool IsWarning => Severity == CrashSeverity.Warning;
 
     public bool IsInfo => Severity == CrashSeverity.Info;
+
+    /// <summary>结论点名的 Mod 名称；没有点名时为 null。</summary>
+    public string? ModName { get; }
+
+    /// <summary>结论点名了某个 Mod 时的创意工坊编号；解析不出时为 null，跳转按钮随之隐藏。</summary>
+    public string? SteamWorkshopId { get; }
+
+    public bool HasWorkshop => !string.IsNullOrWhiteSpace(SteamWorkshopId);
+
+    public string? OpenDetailText { get; }
+
+    public string? OpenBrowserText { get; }
 
     public string AutomationId { get; }
 }
@@ -104,12 +124,26 @@ public sealed class CrashBundleRowViewModel
 /// <summary>Mod 清单里的一行。</summary>
 public sealed class CrashModRowViewModel
 {
-    public CrashModRowViewModel(string name, string detail, string path, string automationId)
+    public CrashModRowViewModel(
+        string name,
+        string detail,
+        string path,
+        string automationId,
+        string? steamWorkshopId,
+        string openDetailText,
+        string openBrowserText,
+        string openSteamText,
+        string openFolderText)
     {
         Name = name;
         Detail = detail;
         Path = path;
         AutomationId = automationId;
+        SteamWorkshopId = steamWorkshopId;
+        OpenDetailText = openDetailText;
+        OpenBrowserText = openBrowserText;
+        OpenSteamText = openSteamText;
+        OpenFolderText = openFolderText;
     }
 
     public string Name { get; }
@@ -119,6 +153,19 @@ public sealed class CrashModRowViewModel
     public string Path { get; }
 
     public string AutomationId { get; }
+
+    /// <summary>创意工坊编号；解析不出时为 null，详情/浏览器/Steam 按钮随之隐藏。</summary>
+    public string? SteamWorkshopId { get; }
+
+    public bool HasWorkshop => !string.IsNullOrWhiteSpace(SteamWorkshopId);
+
+    public string OpenDetailText { get; }
+
+    public string OpenBrowserText { get; }
+
+    public string OpenSteamText { get; }
+
+    public string OpenFolderText { get; }
 }
 
 /// <summary>日志文件下拉里的一项。</summary>
@@ -268,8 +315,8 @@ public static class CrashAnalysisText
             "crashSummaryMods"));
         rows.Add(new(
             localizer.CrashSummarySuspect,
-            suspect?.ModName ?? localizer.CrashSummarySuspectNone,
-            suspect?.SourcePath ?? string.Empty,
+            suspect.ModName ?? localizer.CrashSummarySuspectNone,
+            suspect.SourcePath ?? string.Empty,
             "crashSummarySuspect"));
         rows.Add(new(
             localizer.CrashSummarySystem,
@@ -341,7 +388,11 @@ public static class CrashAnalysisText
                 localizer.T("crash.finding.evidenceHeader", evidence.Count),
                 string.Join("\n", evidence),
                 finding.Severity == CrashSeverity.Critical,
-                "crashFinding" + index.ToString(CultureInfo.InvariantCulture)));
+                "crashFinding" + index.ToString(CultureInfo.InvariantCulture),
+                finding.ModName,
+                ResolveModWorkshopId(report, finding.ModName),
+                finding.ModName is null ? null : localizer.CrashActionOpenDetail,
+                finding.ModName is null ? null : localizer.CrashActionOpenBrowser));
         }
 
         return rows;
@@ -406,11 +457,24 @@ public static class CrashAnalysisText
                 name,
                 localizer.T("crash.mods.rowDetail", mod.Version ?? "-", mod.SupportedGameVersion ?? "-", status),
                 mod.Path,
-                "crashMod" + index.ToString(CultureInfo.InvariantCulture)));
+                "crashMod" + index.ToString(CultureInfo.InvariantCulture),
+                mod.SteamWorkshopId,
+                localizer.CrashActionOpenDetail,
+                localizer.CrashActionOpenBrowser,
+                localizer.CrashActionOpenSteam,
+                localizer.CrashActionOpenBundle));
         }
 
         return rows;
     }
+
+    /// <summary>结论点名了某个 Mod 时，从 Mod 清单里找回它的创意工坊编号。</summary>
+    private static string? ResolveModWorkshopId(CrashAnalysisReport report, string? modName) =>
+        string.IsNullOrWhiteSpace(modName)
+            ? null
+            : report.Mods
+                .FirstOrDefault(mod => string.Equals(mod.DisplayName, modName, StringComparison.OrdinalIgnoreCase))
+                ?.SteamWorkshopId;
 
     /// <summary>日志文件行。</summary>
     public static IReadOnlyList<CrashLogFileRowViewModel> CreateLogFileRows(
@@ -641,11 +705,32 @@ public static class CrashAnalysisText
             ? localizer.CrashTimeUnknown
             : time.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 
-    private static CrashFinding? FindSuspect(CrashAnalysisReport report) =>
-        report.Findings.FirstOrDefault(static finding =>
-            finding.ModName is { Length: > 0 }
-            && finding.Severity is CrashSeverity.Critical or CrashSeverity.Warning)
-        ?? report.Findings.FirstOrDefault(static finding => finding.ModName is { Length: > 0 });
+    /// <summary>「疑似对象」摘要卡的数据：Mod 名与来源路径。</summary>
+    private sealed record SuspectInfo(string? ModName, string? SourcePath)
+    {
+        public static readonly SuspectInfo None = new(null, null);
+    }
+
+    private static SuspectInfo FindSuspect(CrashAnalysisReport report)
+    {
+        var finding = report.Findings.FirstOrDefault(static finding =>
+                finding.ModName is { Length: > 0 }
+                && finding.Severity is CrashSeverity.Critical or CrashSeverity.Warning)
+            ?? report.Findings.FirstOrDefault(static finding => finding.ModName is { Length: > 0 });
+        if (finding is not null)
+        {
+            return new SuspectInfo(finding.ModName, finding.SourcePath);
+        }
+
+        // 没有带 Mod 名的结论时回退到日志证据聚类：通用报错归属到 Mod 也会在这里留下名字。
+        var group = report.Groups.FirstOrDefault(static group => !string.IsNullOrWhiteSpace(group.ModName));
+        if (group is not null)
+        {
+            return new SuspectInfo(group.ModName, group.SourcePath);
+        }
+
+        return SuspectInfo.None;
+    }
 
     private static string DescribeException(string code, Localizer localizer)
     {
@@ -696,6 +781,7 @@ public static class CrashAnalysisText
             CrashFindingCode.ModScriptErrorsNearCrash =>
                 [finding.Count, source],
             CrashFindingCode.CreateBuildingAutoPlaced => [finding.Count, source],
+            CrashFindingCode.ModScriptErrorAttributed => [finding.Count, source, finding.SourcePath ?? "-"],
             CrashFindingCode.UnsetScriptVariables => [finding.Count],
             CrashFindingCode.OrphanedEvents => [finding.Count],
             CrashFindingCode.IncompatibleModifierType => [finding.Count, source],
