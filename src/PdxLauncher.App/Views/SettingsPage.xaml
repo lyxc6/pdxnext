@@ -2023,7 +2023,7 @@
                                                 <TextBlock Text="{x:Bind svc:McpToolRiskText.CapabilityGrant(Name)}"
                                                            TextWrapping="Wrap"
                                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
                                                        Text="{x:Bind svc:McpToolRiskText.FromRisk(Risk)}" Style="{StaticResource CaptionTextBlockStyle}" />

@@ -3980,7 +3980,7 @@ Continue?</value>
     <value>Background scrim</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>When off, no extra scrim is applied to the window or content pages; a base readability scrim remains on content pages so the game art stays visible. High contrast always keeps the scrim.</value>
+    <value>When off, content pages and the window background show the game art without any scrim; high contrast always keeps it.</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
     <value>Background scrim</value>

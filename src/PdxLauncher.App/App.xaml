@@ -27,16 +27,14 @@
 
                 整窗背景（方案 B）：游戏主题背景图铺满窗口，标题栏与 NavigationView 浮在图上，所以
                   · PdxWindowScrimBrush 压在图与文字之间，保证对比度；
-                    显隐由设置「背景遮罩」控制，默认关（关=背景图原样显示）；高对比度始终保留黑遮罩；
-                  · PdxContentScrimBrush 是内容区的基础可读性遮罩：只在有背景图、非主页时显示，
-                    让开启「背景遮罩」前的普通页文字也有足够对比度；主页保持整图主视觉；
+                    显隐由设置「页面背景遮罩」控制，默认关（关=背景图原样显示）；高对比度始终保留黑遮罩；
                   · PdxPaneGlassBrush 是左栏的玻璃底，透过它能看见图；
-                  · PdxPageVeilBrush 是内容页的额外纱，主页例外（Transparent，直接把图当主视觉）；
+                  · PdxPageVeilBrush 是内容页的纱，主页例外（Transparent，直接把图当主视觉）；
                     是否显示由同一个设置开关控制，默认关；高对比度始终保留黑纱；
                   · PdxCardGlassBrush 是主页卡片的玻璃底；
                   · PdxTopScrimBrush 是标题栏条顶部的渐隐压暗，随 PdxWindowScrimBrush 一起显隐；
                     默认关时顶部不再压暗。
-                纱/玻璃就是页面底色加 alpha：没有背景图时内容区遮罩隐藏，视觉与旧版一致。
+                纱/玻璃就是页面底色加 alpha：没有背景图时压在同色底上等于原色，视觉与旧版一致。
 
                 下面四个 NavigationView* key 是 WinUI 框架模板（generic.xaml）用的内部资源名，
                 必须在三套主题字典里都覆盖，否则左栏会退回亚克力/不透明底，把整窗背景挡住：
@@ -57,12 +55,7 @@
                         <GradientStop Color="#4D000000" Offset="0.62" />
                         <GradientStop Color="#00000000" Offset="1" />
                     </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="PdxContentScrimBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#D9000000" Offset="0" />
-                        <GradientStop Color="#CC000000" Offset="0.45" />
-                        <GradientStop Color="#CC000000" Offset="1" />
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#CC1B1B1F" />
+                    <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#B31B1B1F" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FF27272C" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#D927272C" />
                     <SolidColorBrush x:Key="PdxCardStrokeBrush" Color="#33FFFFFF" />
@@ -98,12 +91,7 @@
                         <GradientStop Color="#4DFFFFFF" Offset="0.62" />
                         <GradientStop Color="#00FFFFFF" Offset="1" />
                     </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="PdxContentScrimBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#D9FFFFFF" Offset="0" />
-                        <GradientStop Color="#CCFFFFFF" Offset="0.45" />
-                        <GradientStop Color="#CCFFFFFF" Offset="1" />
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#CCF3F3F3" />
+                    <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#B3F3F3F3" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FFF7F7F7" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#D9F7F7F7" />
                     <SolidColorBrush x:Key="PdxCardStrokeBrush" Color="#22000000" />
@@ -132,7 +120,6 @@
                     <!-- 高对比度不显示装饰图：纯色遮罩把整窗压黑，保证前景文字与系统色对比度。 -->
                     <SolidColorBrush x:Key="PdxWindowScrimBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxTopScrimBrush" Color="#FF000000" />
-                    <SolidColorBrush x:Key="PdxContentScrimBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxPaneGlassBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxCardBackgroundBrush" Color="#FF000000" />
                     <SolidColorBrush x:Key="PdxCardGlassBrush" Color="#FF000000" />

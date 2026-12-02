@@ -46,7 +46,7 @@
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                TextTrimming="CharacterEllipsis"
                                AutomationProperties.AutomationId="txtSavesStatus" />
                 </StackPanel>
@@ -208,15 +208,15 @@
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{x:Bind DateFallbackText, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(HasDateFallback), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind VersionText, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(HasVersion), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind DetailsText, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            TextTrimming="CharacterEllipsis"
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(HasDetails), Mode=OneWay}" />
                             </StackPanel>
@@ -273,7 +273,7 @@
                                AutomationProperties.AutomationId="txtBackupUsage" />
                     <TextBlock Text="{x:Bind L.SavesBackupEmpty, Mode=OneWay}"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.ShowBackupEmptyState), Mode=OneWay}"
                                AutomationProperties.AutomationId="txtBackupEmpty" />
                 </StackPanel>
