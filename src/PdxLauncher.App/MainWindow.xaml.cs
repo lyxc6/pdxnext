@@ -61,6 +61,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>播放集页；它会请求打开「添加模组」子页。</summary>
     private ModsPage? _modsPage;
+    private CrashAnalysisPage? _crashAnalysisPage;
 
     /// <summary>「添加模组」子页；离开它就 detach 事件，避免持有已丢弃页面的引用。</summary>
     private AddModsPage? _addModsPage;
@@ -364,6 +365,12 @@ public sealed partial class MainWindow : Window
             _modsPage = null;
         }
 
+        if (_crashAnalysisPage is not null)
+        {
+            _crashAnalysisPage.DetailRequested -= OnWorkshopDetailRequested;
+            _crashAnalysisPage = null;
+        }
+
         if (_addModsPage is not null)
         {
             _addModsPage.NavigationRequested -= OnPageNavigationRequested;
@@ -414,6 +421,12 @@ public sealed partial class MainWindow : Window
             _modsPage = modsPage;
             modsPage.AddModsRequested += OnAddModsRequested;
             modsPage.DetailRequested += OnWorkshopDetailRequested;
+        }
+
+        if (content is CrashAnalysisPage crashAnalysisPage)
+        {
+            _crashAnalysisPage = crashAnalysisPage;
+            crashAnalysisPage.DetailRequested += OnWorkshopDetailRequested;
         }
 
         if (content is AddModsPage addModsPage)
@@ -798,6 +811,12 @@ public sealed partial class MainWindow : Window
                 _modsPage.AddModsRequested -= OnAddModsRequested;
                 _modsPage.DetailRequested -= OnWorkshopDetailRequested;
                 _modsPage = null;
+            }
+
+            if (_crashAnalysisPage is not null)
+            {
+                _crashAnalysisPage.DetailRequested -= OnWorkshopDetailRequested;
+                _crashAnalysisPage = null;
             }
 
             if (_addModsPage is not null)

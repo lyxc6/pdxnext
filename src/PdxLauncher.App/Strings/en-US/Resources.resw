@@ -358,14 +358,23 @@
   <data name="CrashActionOpenBundle" xml:space="preserve">
     <value>Open folder</value>
   </data>
+  <data name="CrashActionOpenBrowser" xml:space="preserve">
+    <value>Open in browser</value>
+  </data>
   <data name="CrashActionOpenCrash" xml:space="preserve">
     <value>Open crash folder</value>
+  </data>
+  <data name="CrashActionOpenDetail" xml:space="preserve">
+    <value>Details</value>
   </data>
   <data name="CrashActionOpenFailed" xml:space="preserve">
     <value>Failed to open the folder: {0}</value>
   </data>
   <data name="CrashActionOpenLogs" xml:space="preserve">
     <value>Open log folder</value>
+  </data>
+  <data name="CrashActionOpenSteam" xml:space="preserve">
+    <value>Open in Steam</value>
   </data>
   <data name="CrashActionRefresh" xml:space="preserve">
     <value>Analyze again</value>
@@ -519,6 +528,15 @@
   </data>
   <data name="CrashFindingModLabel" xml:space="preserve">
     <value>Mod: {0}</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedDetail" xml:space="preserve">
+    <value>{0} log error(s) point to files shipped by the mod "{1}" (most frequent source: {2}). Being close in time means strong correlation, not proof of the direct cause.</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedFix" xml:space="preserve">
+    <value>Update or temporarily disable the mod, then check whether the errors disappear; if they do, it is almost certainly the one.</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedTitle" xml:space="preserve">
+    <value>Log errors are attributed to a specific mod</value>
   </data>
   <data name="CrashFindingModScriptErrorsNearCrashDetail" xml:space="preserve">
     <value>The last script error appeared {0} s before the crash; {1} record(s) were found in total, most frequently from {2}. Being close in time means strong correlation, not proof of the direct cause.</value>

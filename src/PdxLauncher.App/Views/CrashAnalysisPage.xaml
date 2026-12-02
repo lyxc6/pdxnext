@@ -89,6 +89,14 @@
                                TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+                    <StackPanel Orientation="Horizontal" Spacing="8"
+                                Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshop)}">
+                        <Button Content="{x:Bind OpenDetailText}"
+                                Click="OnFindingOpenDetailClick" />
+                        <Button Content="{x:Bind OpenBrowserText}"
+                                Click="OnFindingOpenBrowserClick" />
+                    </StackPanel>
+
                     <Expander Header="{x:Bind EvidenceHeader}"
                               Visibility="{x:Bind svc:XamlVisibility.FromBool(HasEvidence)}"
                               IsExpanded="{x:Bind ExpandByDefault}"
@@ -128,18 +136,38 @@
         </DataTemplate>
 
         <DataTemplate x:Key="CrashModRowTemplate" x:DataType="vm:CrashModRowViewModel">
-            <ct:SettingsCard Header="{x:Bind Name}"
-                             Description="{x:Bind Detail}"
-                             ToolTipService.ToolTip="{x:Bind Path}"
-                             Background="{ThemeResource PdxCardBackgroundBrush}"
-                             BorderBrush="{ThemeResource PdxCardStrokeBrush}"
-                             BorderThickness="1"
-                             CornerRadius="8"
-                             MinHeight="56"
-                             Width="320"
-                             Padding="16,12"
-                             IsClickEnabled="False"
-                             AutomationProperties.AutomationId="{x:Bind AutomationId}" />
+            <Border Background="{ThemeResource PdxCardBackgroundBrush}"
+                    BorderBrush="{ThemeResource PdxCardStrokeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    MinHeight="56"
+                    Width="320"
+                    Padding="16,12"
+                    AutomationProperties.AutomationId="{x:Bind AutomationId}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Bind Name}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTipService.ToolTip="{x:Bind Name}" />
+                    <TextBlock Text="{x:Bind Detail}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               ToolTipService.ToolTip="{x:Bind Path}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{x:Bind OpenDetailText}"
+                                Click="OnModOpenDetailClick"
+                                Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshop)}" />
+                        <Button Content="{x:Bind OpenBrowserText}"
+                                Click="OnModOpenBrowserClick"
+                                Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshop)}" />
+                        <Button Content="{x:Bind OpenSteamText}"
+                                Click="OnModOpenSteamClick"
+                                Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshop)}" />
+                        <Button Content="{x:Bind OpenFolderText}"
+                                Click="OnModOpenFolderClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="CrashLaunchRowTemplate" x:DataType="vm:CrashLaunchRowViewModel">

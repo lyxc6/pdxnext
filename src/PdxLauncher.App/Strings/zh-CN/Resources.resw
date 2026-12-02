@@ -358,14 +358,23 @@
   <data name="CrashActionOpenBundle" xml:space="preserve">
     <value>打开目录</value>
   </data>
+  <data name="CrashActionOpenBrowser" xml:space="preserve">
+    <value>浏览器打开</value>
+  </data>
   <data name="CrashActionOpenCrash" xml:space="preserve">
     <value>打开崩溃目录</value>
+  </data>
+  <data name="CrashActionOpenDetail" xml:space="preserve">
+    <value>详情</value>
   </data>
   <data name="CrashActionOpenFailed" xml:space="preserve">
     <value>打开目录失败：{0}</value>
   </data>
   <data name="CrashActionOpenLogs" xml:space="preserve">
     <value>打开日志目录</value>
+  </data>
+  <data name="CrashActionOpenSteam" xml:space="preserve">
+    <value>Steam 打开</value>
   </data>
   <data name="CrashActionRefresh" xml:space="preserve">
     <value>重新分析</value>
@@ -519,6 +528,15 @@
   </data>
   <data name="CrashFindingModLabel" xml:space="preserve">
     <value>Mod：{0}</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedDetail" xml:space="preserve">
+    <value>日志里有 {0} 条报错的脚本路径来自 Mod「{1}」的文件（最集中的来源：{2}）。相邻时间只说明高度相关，不能单独证明它是直接原因。</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedFix" xml:space="preserve">
+    <value>先更新或临时禁用该 Mod，再验证报错是否消失；如果消失，基本可锁定它。</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedTitle" xml:space="preserve">
+    <value>日志报错可定位到具体 Mod</value>
   </data>
   <data name="CrashFindingModScriptErrorsNearCrashDetail" xml:space="preserve">
     <value>最近一条脚本错误出现在崩溃前 {0} 秒，共记录到 {1} 条；最集中的来源是 {2}。时间相邻只能说明高度相关，不能单独证明它是直接原因。</value>

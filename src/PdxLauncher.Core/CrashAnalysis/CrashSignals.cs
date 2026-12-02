@@ -18,6 +18,7 @@ public sealed class CrashSignals
         IReadOnlyList<CrashLogFileInfo> logFiles,
         IReadOnlyList<CrashLogBlock> blocks,
         IReadOnlyDictionary<string, int> sourceCounts,
+        IReadOnlyDictionary<string, int> errorSourceCounts,
         IReadOnlyList<CrashLogGroup> groups,
         DateTimeOffset? firstLogTime,
         DateTimeOffset? systemLogStartTime,
@@ -27,6 +28,7 @@ public sealed class CrashSignals
         LogFiles = logFiles;
         Blocks = blocks;
         SourceCounts = sourceCounts;
+        ErrorSourceCounts = errorSourceCounts;
         Groups = groups;
         FirstLogTime = firstLogTime;
         SystemLogStartTime = systemLogStartTime;
@@ -40,8 +42,14 @@ public sealed class CrashSignals
     /// <summary>全部日志块；规则层用它取原始证据。</summary>
     public IReadOnlyList<CrashLogBlock> Blocks { get; }
 
-    /// <summary>脚本来源路径 → 出现该路径的错误块数。</summary>
+    /// <summary>脚本来源路径 → 出现该路径的错误块数。只统计命中特定短语的信号块，供专用结论取「最集中的来源」。</summary>
     public IReadOnlyDictionary<string, int> SourceCounts { get; }
+
+    /// <summary>
+    /// 脚本来源路径 → 出现该路径的块数。覆盖所有进入聚合的块（含不命中特定短语的通用报错），
+    /// Mod 归属用它，保证未知类型的报错也能定位到 Mod。
+    /// </summary>
+    public IReadOnlyDictionary<string, int> ErrorSourceCounts { get; }
 
     /// <summary>错误聚类（按出现次数倒序）。</summary>
     public IReadOnlyList<CrashLogGroup> Groups { get; }
@@ -99,6 +107,7 @@ public sealed class CrashSignals
         var logFiles = new List<CrashLogFileInfo>(inputs.Count);
         var blocks = new List<CrashLogBlock>();
         var sourceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var errorSourceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var groupDrafts = new Dictionary<string, GroupDraft>(StringComparer.Ordinal);
         var aggregates = new Dictionary<string, BlockAggregate>(StringComparer.Ordinal);
         var counters = new SignalCounters();
@@ -195,6 +204,15 @@ public sealed class CrashSignals
                 ref lastScriptErrorTime,
                 count);
 
+            // 凡进入聚合的块都收集脚本来源路径：通用报错（不命中 11 类硬编码短语）
+            // 也要能归属到 Mod，否则「疑似对象」只认得特定类型错误。
+            foreach (var path in CrashLogParser.ExtractSourcePaths(aggregate.Block.Text))
+            {
+                errorSourceCounts[path] = errorSourceCounts.TryGetValue(path, out var existing)
+                    ? existing + count
+                    : count;
+            }
+
             if (!signal && !CrashLogParser.IsErrorBlock(aggregate.Block))
             {
                 continue;
@@ -233,6 +251,7 @@ public sealed class CrashSignals
             logFiles,
             blocks,
             sourceCounts,
+            errorSourceCounts,
             groups,
             firstLogTime,
             systemStart,
