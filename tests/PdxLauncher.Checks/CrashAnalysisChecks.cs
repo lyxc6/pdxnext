@@ -63,6 +63,7 @@ public static class CrashAnalysisChecks
         CheckStaticFiles(root);
         CheckAnalyzerFixture(fs);
         CheckGenericErrorAttribution(fs);
+        CheckSharedSourceAmbiguity(fs);
         CheckNoCrashFallback(fs);
         CheckCorruptSettings(fs);
         CheckLogReader(fs);
@@ -432,6 +433,53 @@ public static class CrashAnalysisChecks
             ChecksContext.Check("兜底结论点名具体 Mod", attributed?.ModName is { Length: > 0 });
             ChecksContext.Check("没有崩溃包时兜底结论不写成高危",
                 attributed?.Severity != CrashSeverity.Critical);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    /// <summary>两个启用 Mod 都含同一脚本文件时，归属要并列列出全部候选，而不是只报第一个。</summary>
+    private static void CheckSharedSourceAmbiguity(IFileSystem fs)
+    {
+        var root = CreateTempRoot("pdxnext-crash-shared-source");
+        try
+        {
+            var dataDir = Path.Combine(root, "game-data");
+            var logsDir = Path.Combine(dataDir, "logs");
+            var modA = Path.Combine(root, "mods", "shared-a");
+            var modB = Path.Combine(root, "mods", "shared-b");
+            foreach (var (mod, name) in new[] { (modA, "Shared A"), (modB, "Shared B") })
+            {
+                fs.EnsureDirectory(Path.Combine(mod, "common", "events"));
+                fs.EnsureDirectory(Path.Combine(mod, ".metadata"));
+                fs.WriteAllTextAtomic(Path.Combine(mod, "common", "events", "shared.txt"), "x");
+                fs.WriteAllTextAtomic(
+                    Path.Combine(mod, ".metadata", "metadata.json"),
+                    "{\"name\":\"" + name + "\",\"version\":\"1.0\",\"supported_game_version\":\"1.15.*\"}");
+            }
+
+            fs.EnsureDirectory(logsDir);
+            fs.WriteAllTextAtomic(
+                Path.Combine(logsDir, "error.log"),
+                "[20:00:05][jomini_event.cpp:10]: Error: bad entry in common/events/shared.txt:5\n");
+
+            WriteLoadFile(fs, dataDir, [modA, modB]);
+            var game = MakeGame(root, dataDir, Path.Combine(root, "mods"), Path.Combine(root, "game", "victoria3.exe"));
+            var logger = new SilentLogger();
+            var analyzer = new GameCrashAnalyzer(fs, new LoadFileWriter(fs, logger), logger, SystemClock.Instance);
+            var report = analyzer.AnalyzeAsync(game, launcherLogPath: null).GetAwaiter().GetResult();
+
+            ChecksContext.Check("两个 Mod 都记录了同一来源命中",
+                report.Mods.First(m => m.Path == modA).SourceHits.Contains("common/events/shared.txt", StringComparer.OrdinalIgnoreCase)
+                && report.Mods.First(m => m.Path == modB).SourceHits.Contains("common/events/shared.txt", StringComparer.OrdinalIgnoreCase));
+            var group = report.Groups.FirstOrDefault(g => g.SourcePath == "common/events/shared.txt");
+            ChecksContext.Check("聚类 Mod 名并列列出全部候选",
+                group?.ModName is { } gn && gn.Contains("Shared A", StringComparison.Ordinal) && gn.Contains("Shared B", StringComparison.Ordinal));
+            var attributed = report.Findings.FirstOrDefault(f => f.Code == CrashFindingCode.ModScriptErrorAttributed);
+            ChecksContext.Check("兜底结论并列列出全部候选",
+                attributed?.ModName is { } mn && mn.Contains("Shared A", StringComparison.Ordinal) && mn.Contains("Shared B", StringComparison.Ordinal));
         }
         finally
         {
