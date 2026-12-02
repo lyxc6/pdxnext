@@ -316,7 +316,18 @@
             -->
 
             <NavigationView.Content>
-                <Frame x:Name="ContentFrame" AutomationProperties.AutomationId="frameContent" />
+                <!--
+                    内容区基础可读性遮罩：有背景图的非主页页面上屏，主页保持整图主视觉。
+                    放在 Frame 后面（先画遮罩再画页面），不参与命中测试。
+                -->
+                <Grid>
+                    <Border x:Name="ContentScrim"
+                            AutomationProperties.AutomationId="grdContentScrim"
+                            Background="{ThemeResource PdxContentScrimBrush}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    <Frame x:Name="ContentFrame" AutomationProperties.AutomationId="frameContent" />
+                </Grid>
             </NavigationView.Content>
         </NavigationView>
 

@@ -1421,7 +1421,8 @@ public sealed class SettingsViewModel : LocalizedObservableObject
     }
 
     /// <summary>
-    /// 内容页背景纱开关：默认关；保存后立即刷新全局主题资源，不需要重新导航。
+    /// 背景遮罩开关：默认关；关闭时仍有内容区基础可读性遮罩，开启后整窗与内容页再压暗一层。
+    /// 保存后立即刷新全局主题资源，不需要重新导航。
     /// </summary>
     public bool PageVeilEnabled
     {

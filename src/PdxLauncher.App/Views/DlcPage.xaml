@@ -219,7 +219,7 @@
                     </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.OwnershipDetail, Mode=OneWay}"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextWrapping="Wrap"
                                IsTextSelectionEnabled="True"
                                AutomationProperties.AutomationId="txtDlcOwnershipDetail"
