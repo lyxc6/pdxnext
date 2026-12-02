@@ -3,6 +3,12 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号遵循
 [docs/VERSIONING.md](docs/VERSIONING.md)。
 
+## [1.4.8] - 2026-12-02
+
+### Fixed
+
+- 修复 Steam 库搬迁（如从 D 盘移到 F 盘 / 移动硬盘 / 多库 / 离线）后工坊 mod 全部失效的问题：磁盘扫描到的有效路径现在会在读库、写库与生成 `content_load.json` 前统一重定位，不再把搬迁前的旧盘路径写回；新增 10 个重定位场景自检。
+
 ## [1.4.7] - 2026-11-30
 
 ### Added
