@@ -388,7 +388,7 @@
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasCollectionSubscribeHint), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind ViewModel.SteamUnavailableReason, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            TextWrapping="Wrap"
                                            AutomationProperties.AutomationId="txtWorkshopDetailSteamUnavailable"
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasSteamUnavailableReason), Mode=OneWay}" />
@@ -483,7 +483,7 @@
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasSteamSubscribeHint), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind ViewModel.SteamUnavailableReason, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            TextWrapping="Wrap"
                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasSteamUnavailableReason), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"

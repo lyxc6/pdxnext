@@ -3980,7 +3980,7 @@
     <value>背景遮罩</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>关闭后整窗与内容页不再额外压暗，仅保留内容区基础可读性遮罩，背景图保持可见；高对比度模式始终保留遮罩。</value>
+    <value>关闭后内容页与整窗背景都不加遮罩，游戏背景原样显示；高对比度模式始终保留遮罩。</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
     <value>背景遮罩</value>
