@@ -2105,7 +2105,7 @@
     <value>Search Addable Mods</value>
   </data>
   <data name="ModsAddPageSearchPlaceholder" xml:space="preserve">
-    <value>Search mod name / registry ID</value>
+    <value>Search mod name / registry ID / workshop ID</value>
   </data>
   <data name="ModsAddPageSelectedCount" xml:space="preserve">
     <value>{0} mods selected</value>
@@ -2759,7 +2759,7 @@
     <value>Rename Play Set</value>
   </data>
   <data name="ModsToolbarSearchPlaceholder" xml:space="preserve">
-    <value>Search mods in this play set</value>
+    <value>Search mods in this play set by name / registry ID / workshop ID</value>
   </data>
   <data name="ModsTranslateUnavailable" xml:space="preserve">
     <value>Translation returned nothing: {0}. Use Settings &gt; Translation &gt; Test translation to check engines.</value>

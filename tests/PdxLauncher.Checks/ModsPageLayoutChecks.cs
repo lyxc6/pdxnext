@@ -222,8 +222,8 @@ public static class ModsPageLayoutChecks
         var end = start >= 0 ? template.IndexOf("</MenuFlyout>", start, StringComparison.Ordinal) : -1;
         var menu = start >= 0 && end > start ? template[start..end] : string.Empty;
         ChecksContext.Equal(
-            "播放集页: 右键菜单恰好六项（打开/Steam/复制ID/转本地 + 重试翻译/刷新译文）",
-            6,
+            "播放集页: 右键菜单恰好八项（打开/Steam/详情/浏览器/复制ID/转本地 + 重试翻译/刷新译文）",
+            8,
             CountOccurrences(menu, "<MenuFlyoutItem"));
 
         ChecksContext.Check(
@@ -233,13 +233,30 @@ public static class ModsPageLayoutChecks
             "播放集页: 菜单项二是在 Steam 中打开",
             menu.Contains("{x:Bind RowMenuOpenSteamText, Mode=OneWay}", StringComparison.Ordinal));
         ChecksContext.Check(
-            "播放集页: 菜单项三是复制注册 ID",
+            "播放集页: 菜单项三/四是打开详情与浏览器打开（文案 / 门控 / Click / AutomationId 齐全）",
+            menu.Contains("{x:Bind RowMenuOpenDetailText, Mode=OneWay}", StringComparison.Ordinal)
+                && menu.Contains("{x:Bind HasWorkshopDetail, Mode=OneTime}", StringComparison.Ordinal)
+                && menu.Contains("Click=\"OnOpenDetailClick\"", StringComparison.Ordinal)
+                && menu.Contains("{x:Bind OpenDetailMenuAutomationId, Mode=OneTime}", StringComparison.Ordinal)
+                && menu.Contains("{x:Bind L.ModlibOpenBrowser, Mode=OneWay}", StringComparison.Ordinal)
+                && menu.Contains("{x:Bind HasWorkshopPage, Mode=OneTime}", StringComparison.Ordinal)
+                && menu.Contains("Click=\"OnOpenBrowserClick\"", StringComparison.Ordinal)
+                && menu.Contains("{x:Bind OpenBrowserMenuAutomationId, Mode=OneTime}", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "播放集页: 菜单项五是复制注册 ID",
             menu.Contains("{x:Bind RowMenuCopyIdText, Mode=OneWay}", StringComparison.Ordinal));
         ChecksContext.Check(
             "播放集页: 菜单 Click 处理器齐全",
             menu.Contains("Click=\"OnRowOpenFolderClick\"", StringComparison.Ordinal)
                 && menu.Contains("Click=\"OnRowOpenSteamClick\"", StringComparison.Ordinal)
                 && menu.Contains("Click=\"OnRowCopyIdClick\"", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "播放集页: 详情/浏览器项位于 Steam 之后、复制 ID 之前",
+            menu.IndexOf("OpenSteamMenuAutomationId", StringComparison.Ordinal) >= 0
+                && menu.IndexOf("OpenDetailMenuAutomationId", StringComparison.Ordinal)
+                    > menu.IndexOf("OpenSteamMenuAutomationId", StringComparison.Ordinal)
+                && menu.IndexOf("CopyIdMenuAutomationId", StringComparison.Ordinal)
+                    > menu.IndexOf("OpenBrowserMenuAutomationId", StringComparison.Ordinal));
         ChecksContext.Check(
             "播放集页: 新增「转为本地 mod」项（文案 / 门控 / Click / AutomationId 齐全）",
             menu.Contains("{x:Bind L.CommonConvertToLocal, Mode=OneWay}", StringComparison.Ordinal)
@@ -264,6 +281,14 @@ public static class ModsPageLayoutChecks
 
         var candidate = SliceTemplate(xaml, "PlaysetCandidateRowTemplate");
         ChecksContext.Check(
+            "播放集页: 候选行右键也有打开详情/浏览器（专属 AutomationId，与播放集行分流）",
+            candidate.Contains("Click=\"OnCandidateOpenDetailClick\"", StringComparison.Ordinal)
+                && candidate.Contains("Click=\"OnCandidateOpenBrowserClick\"", StringComparison.Ordinal)
+                && candidate.Contains("{x:Bind OpenDetailMenuAutomationId, Mode=OneTime}", StringComparison.Ordinal)
+                && candidate.Contains("{x:Bind OpenBrowserMenuAutomationId, Mode=OneTime}", StringComparison.Ordinal)
+                && candidate.Contains("{x:Bind HasWorkshopDetail, Mode=OneTime}", StringComparison.Ordinal)
+                && candidate.Contains("{x:Bind HasWorkshopPage, Mode=OneTime}", StringComparison.Ordinal));
+        ChecksContext.Check(
             "播放集页: 候选行右键也有翻译重试/刷新（同一 Opening 门控）",
             candidate.Contains("Opening=\"OnTranslationMenuOpening\"", StringComparison.Ordinal)
                 && candidate.Contains("Click=\"OnTranslationRetryClick\"", StringComparison.Ordinal)
@@ -284,6 +309,8 @@ public static class ModsPageLayoutChecks
             "播放集页: 行 VM 菜单 AutomationId 前缀",
             rowViewModel.Contains("\"modOpenFolder_\"", StringComparison.Ordinal)
                 && rowViewModel.Contains("\"modOpenSteam_\"", StringComparison.Ordinal)
+                && rowViewModel.Contains("\"modOpenDetail_\"", StringComparison.Ordinal)
+                && rowViewModel.Contains("\"modOpenBrowser_\"", StringComparison.Ordinal)
                 && rowViewModel.Contains("\"modCopyId_\"", StringComparison.Ordinal)
                 && rowViewModel.Contains("\"modConvertToLocal_\"", StringComparison.Ordinal));
     }

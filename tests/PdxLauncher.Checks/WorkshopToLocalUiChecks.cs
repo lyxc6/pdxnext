@@ -141,7 +141,7 @@ public static class WorkshopToLocalUiChecks
             CountOccurrences(menu, "<MenuFlyoutSeparator />") >= 1);
     }
 
-    /// <summary>(d) 播放集页：PlaysetModRowTemplate 含新项，候选行模板本次不改、仍不含本项。</summary>
+    /// <summary>(d) 播放集页：PlaysetModRowTemplate 含新项，候选行模板仍不含转本地项。</summary>
     private static void CheckModsMenu(string xaml)
     {
         var playset = SliceTemplate(xaml, "PlaysetModRowTemplate");

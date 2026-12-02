@@ -213,7 +213,7 @@ public sealed class PlaySetEditor
         return result;
     }
 
-    /// <summary>按搜索词过滤（名称 / registryId / 目录），空搜索返回全部。</summary>
+    /// <summary>按搜索词过滤（名称 / registryId / 目录 / 工坊 ID），空搜索返回全部。</summary>
     public static IReadOnlyList<PlaySetMod> Filter(IReadOnlyList<PlaySetMod> mods, string? query)
     {
         ArgumentNullException.ThrowIfNull(mods);
@@ -226,7 +226,9 @@ public sealed class PlaySetEditor
         return mods.Where(m =>
                 m.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
                 m.GameRegistryId.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
-                m.DirPath.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                m.DirPath.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
+                SteamWorkshop.GetWorkshopId(m.SteamId, m.GameRegistryId) is { } workshopId &&
+                workshopId.Contains(trimmed, StringComparison.Ordinal))
             .ToList();
     }
 

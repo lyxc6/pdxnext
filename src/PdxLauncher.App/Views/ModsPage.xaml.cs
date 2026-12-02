@@ -113,6 +113,9 @@ public sealed partial class ModsPage : Page
     /// <summary>要求打开「添加模组」子页（页面自己不持导航职责）。</summary>
     public event EventHandler<AddModsNavigationRequest>? AddModsRequested;
 
+    /// <summary>要求打开工坊详情子页（返回目标由请求里的 ReturnTag 指定）。</summary>
+    public event EventHandler<WorkshopDetailNavigationRequest>? DetailRequested;
+
     /// <summary>从子页回来时带着导航参数（这里只关心添加结果）。</summary>
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -1210,6 +1213,112 @@ public sealed partial class ModsPage : Page
         catch (Exception ex)
         {
             AppServices.Logger.Error("ModsPage 打开 mod 创意工坊失败", ex);
+        }
+    }
+
+    /// <summary>播放集内行「打开详情页」：交给外壳导航到工坊详情子页，返回目标仍是播放集页。</summary>
+    private void OnOpenDetailClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { DataContext: ModRowViewModel row })
+            {
+                return;
+            }
+
+            var detailRow = _viewModel.CreateDetailRow(row);
+            if (detailRow is null)
+            {
+                _viewModel.ReportNoWorkshopAddress();
+                return;
+            }
+
+            DetailRequested?.Invoke(this, new WorkshopDetailNavigationRequest(detailRow, NavigationService.PlaySetsTag));
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("ModsPage 打开 mod 详情页失败", ex);
+        }
+    }
+
+    /// <summary>播放集内行「在浏览器中打开」：用默认浏览器打开该 mod 的创意工坊网页。</summary>
+    private void OnOpenBrowserClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { DataContext: ModRowViewModel row })
+            {
+                return;
+            }
+
+            var address = SteamWorkshop.GetBrowserAddress(row.WorkshopId);
+            if (address is null)
+            {
+                _viewModel.ReportNoWorkshopAddress();
+                return;
+            }
+
+            if (ShellLauncher.TryOpenUrl(address, "ModsPage 在浏览器中打开 mod"))
+            {
+                _viewModel.ReportOpenedBrowser(row.Name);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("ModsPage 在浏览器中打开 mod 失败", ex);
+        }
+    }
+
+    /// <summary>左栏候选行「打开详情页」：与播放集内行共用详情子页，返回目标仍是播放集页。</summary>
+    private void OnCandidateOpenDetailClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { DataContext: AddModRowViewModel row })
+            {
+                return;
+            }
+
+            var detailRow = _viewModel.CreateDetailRow(row);
+            if (detailRow is null)
+            {
+                _viewModel.ReportNoWorkshopAddress();
+                return;
+            }
+
+            DetailRequested?.Invoke(this, new WorkshopDetailNavigationRequest(detailRow, NavigationService.PlaySetsTag));
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("ModsPage 候选 mod 打开详情页失败", ex);
+        }
+    }
+
+    /// <summary>左栏候选行「在浏览器中打开」：用默认浏览器打开该 mod 的创意工坊网页。</summary>
+    private void OnCandidateOpenBrowserClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { DataContext: AddModRowViewModel row })
+            {
+                return;
+            }
+
+            var address = SteamWorkshop.GetBrowserAddress(row.WorkshopId);
+            if (address is null)
+            {
+                _viewModel.ReportNoWorkshopAddress();
+                return;
+            }
+
+            if (ShellLauncher.TryOpenUrl(address, "ModsPage 在浏览器中打开候选 mod"))
+            {
+                _viewModel.ReportOpenedBrowser(row.Name);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppServices.Logger.Error("ModsPage 在浏览器中打开候选 mod 失败", ex);
         }
     }
 

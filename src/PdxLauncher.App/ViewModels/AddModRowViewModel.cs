@@ -47,6 +47,8 @@ public sealed class AddModRowViewModel : LocalizedObservableObject
         _onSelectionChanged = onSelectionChanged;
         _automationPrefix = automationPrefix;
         _gameVersion = gameVersion;
+        WorkshopId = SteamWorkshop.GetWorkshopId(entry.SteamId, entry.GameRegistryId);
+        WorkshopRef = ModWorkshopRef.Resolve(entry.SteamId, entry.GameRegistryId, entry.Source);
     }
 
     /// <summary>对应的 mod 库条目。</summary>
@@ -187,10 +189,34 @@ public sealed class AddModRowViewModel : LocalizedObservableObject
         }
     }
 
-    /// <summary>按名称 / 注册 ID 过滤（大小不参与匹配，避免输入 "1" 命中一堆行）。</summary>
+    /// <summary>按名称 / 注册 ID / 工坊 ID 过滤（大小不参与匹配，避免输入 "1" 命中一堆行）。</summary>
     public bool Matches(string query)
     {
         return Entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || Entry.GameRegistryId.Contains(query, StringComparison.OrdinalIgnoreCase);
+            || Entry.GameRegistryId.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || WorkshopId is { } workshopId && workshopId.Contains(query, StringComparison.Ordinal);
     }
+
+    /// <summary>Steam 创意工坊物品 id；本地 mod 拿不到时为 null。</summary>
+    public string? WorkshopId { get; }
+
+    /// <summary>是否有创意工坊页面（决定「在浏览器中打开」菜单项是否可用）。</summary>
+    public bool HasWorkshopPage => !string.IsNullOrWhiteSpace(WorkshopId);
+
+    /// <summary>这一行对应的工坊引用（平台 + 编号）：右键「打开详情页」时用它建详情行。</summary>
+    public ModWorkshopRef WorkshopRef { get; }
+
+    /// <summary>能否进创意工坊详情页（决定「打开详情页」菜单项是否可用）。</summary>
+    public bool HasWorkshopDetail => WorkshopRef.CanOpen;
+
+    /// <summary>「打开详情页」菜单文案：不可用时换成说明为什么打不开。</summary>
+    public string WorkshopDetailText => WorkshopRef.CanOpen
+        ? T(Keys.ModlibOpenDetail)
+        : WorkshopRef.StatusTextKey is { Length: > 0 } statusKey ? T(statusKey) : T(Keys.ModlibOpenDetail);
+
+    /// <summary>右键菜单「打开详情页」的自动化 Id。</summary>
+    public string OpenDetailMenuAutomationId => _automationPrefix + "OpenDetail_" + ModId.ToString("N");
+
+    /// <summary>右键菜单「在浏览器中打开」的自动化 Id。</summary>
+    public string OpenBrowserMenuAutomationId => _automationPrefix + "OpenBrowser_" + ModId.ToString("N");
 }

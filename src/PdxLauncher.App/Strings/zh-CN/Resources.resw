@@ -2105,7 +2105,7 @@
     <value>搜索可添加的 mod</value>
   </data>
   <data name="ModsAddPageSearchPlaceholder" xml:space="preserve">
-    <value>搜索 mod 名称 / 注册 ID</value>
+    <value>搜索 mod 名称 / 注册 ID / 工坊 ID</value>
   </data>
   <data name="ModsAddPageSelectedCount" xml:space="preserve">
     <value>已选 {0} 个 mod</value>
@@ -2759,7 +2759,7 @@
     <value>重命名播放集</value>
   </data>
   <data name="ModsToolbarSearchPlaceholder" xml:space="preserve">
-    <value>搜索播放集内的 mod</value>
+    <value>搜索播放集内的 mod 名称 / 注册 ID / 工坊 ID</value>
   </data>
   <data name="ModsTranslateUnavailable" xml:space="preserve">
     <value>翻译没有出结果：{0}。可在「设置 → 翻译」里点「测试翻译」查看各引擎状态。</value>
