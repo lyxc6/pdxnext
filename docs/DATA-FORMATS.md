@@ -1305,6 +1305,7 @@ Victoria 3 **无法加载任何路径里含非 ASCII 字符的 mod**（Vic3 wiki
 - Mod 名称来自 `<mod>\.metadata\metadata.json` 的 `name`；版本与支持游戏版本取 `version` / `supported_game_version`。
 - 日志里的 `common/...` 路径会在每个启用 Mod 目录下做同名文件存在性检查，命中即归到该 Mod。来源收集覆盖**所有**进入聚合的错误块（`CrashSignals.ErrorSourceCounts`），不限错误措辞——专用结论（`Script system error` 等 11 类短语）之外的一般报错也能归属，兜底结论 `ModScriptErrorAttributed`（「日志报错可定位到具体 Mod」）在专用结论没点名同一 Mod 时给出。
 - 压缩包 Mod（`.zip`）按 zip 条目名匹配（含一层外壳目录的尾部匹配），同样只读。
+- 同一脚本路径同时存在于多个启用 Mod 时，不早停取第一个，而是记录全部命中并列出全部候选 Mod（如「A / B」），避免把覆盖同一文件的错误判给错误的 Mod。
 - `CrashModInfo.SteamWorkshopId` 取工坊目录名（`workshop\content\<appid>\<id>` 且纯数字），其次取 metadata.json 里本身是纯数字的 `id`；本地 mod 目录名不拿来编造工坊 ID。UI 的 Mod 行与结论行据此提供详情 / 浏览器 / Steam / 打开目录跳转。
 - Victoria 3 另按 `GamePathRules.RequiresAsciiPaths` 检查非 ASCII 路径。
 

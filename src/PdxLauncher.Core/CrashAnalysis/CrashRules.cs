@@ -294,7 +294,7 @@ public static class CrashRules
                 CrashFindingCode.ModScriptErrorAttributed,
                 nearCrash ? CrashSeverity.Critical : latest is not null ? CrashSeverity.Warning : CrashSeverity.Info,
                 suspect.Count,
-                ModName: suspect.Mod.DisplayName,
+                ModName: DescribeModsSharing(mods, suspect.Source, suspect.Mod.DisplayName),
                 SourcePath: suspect.Source,
                 Evidence: signals.FindEvidence(
                     block => block.Text.Contains(suspect.Source, StringComparison.OrdinalIgnoreCase),
@@ -454,6 +454,24 @@ public static class CrashRules
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// 同一脚本同时存在于多个启用 Mod 时，列出全部候选（按名排序、去重），
+    /// 让结论明确「这几个 Mod 都含该文件」而不是只报一个；只有一个时退回单名。
+    /// </summary>
+    private static string DescribeModsSharing(
+        IReadOnlyList<CrashModInfo> mods,
+        string source,
+        string fallback)
+    {
+        var names = mods
+            .Where(mod => mod.SourceHits.Contains(source, StringComparer.OrdinalIgnoreCase))
+            .Select(mod => mod.DisplayName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static name => name, StringComparer.Ordinal)
+            .ToList();
+        return names.Count > 0 ? string.Join(" / ", names) : fallback;
     }
 
     private static string? FindSourceForPhrase(CrashSignals signals, string phrase)

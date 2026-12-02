@@ -528,6 +528,7 @@ public sealed class GameCrashAnalyzer
         var archiveEntries = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
         foreach (string source in signals.ErrorSourceCounts.Keys.OrderBy(static key => key, StringComparer.Ordinal))
         {
+            var matches = new List<string>();
             foreach (var mod in drafts)
             {
                 if (!mod.Exists)
@@ -542,15 +543,23 @@ public sealed class GameCrashAnalyzer
                         : _fileSystem.FileExists(_fileSystem.Combine(mod.Path, source));
                     if (hit)
                     {
+                        // 不早停：多个启用的 Mod 可能都有同名文件（覆盖关系），
+                        // 全部记下，避免只认第一个而把归属判错。
                         mod.AddSourceHit(source);
-                        map[source] = mod.DisplayName;
-                        break;
+                        matches.Add(mod.DisplayName);
                     }
                 }
                 catch (Exception exception) when (exception is ArgumentException or IOException)
                 {
                     _logger.Warn("检查 Mod 文件失败：" + mod.Path + "：" + exception.Message);
                 }
+            }
+
+            if (matches.Count > 0)
+            {
+                map[source] = string.Join(" / ", matches
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(static name => name, StringComparer.Ordinal));
             }
         }
 
