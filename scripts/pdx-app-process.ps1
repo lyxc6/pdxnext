@@ -8,6 +8,7 @@
 # 用法：
 #   pwsh -File scripts/pdx-app-process.ps1 -Action status -Exe <绝对路径>
 #   pwsh -File scripts/pdx-app-process.ps1 -Action stop   -Exe <绝对路径>
+#   pwsh -File scripts/pdx-app-process.ps1 -Action start  -Exe <绝对路径>
 #   pwsh -File scripts/pdx-app-process.ps1 -Action wait   -Exe <绝对路径> [-Since <UTC tick>]
 #
 # 输出是给 cmd 的 for /f 取值的 KEY=VALUE 行（全部 ASCII 键名）：
@@ -16,15 +17,18 @@
 #   OTHER=n          其它路径的同名进程数（读不到 Path 的也计入这类）
 #   OTHER_PIDS=a,b   同上
 #   STOPPED=n        stop 实际结束的本目录进程数
-#   PID=n            wait 找到的本目录进程 PID；没等到则为 0
-#   STARTED=1|0      wait 是否在超时内等到
+#   PID=n            wait 找到的本目录进程 PID / start 新拉起的 PID；失败则为 0
+#   STARTED=1|0      wait 是否在超时内等到 / start 是否成功启动
+#
+# start 用 CreateProcess（UseShellExecute = $false）拉起 exe：不经 Explorer / ShellExecute
+# 的发布者校验，未签名 exe 即使在 Low IL 目录里也不会弹「打开文件 - 安全警告」。
 #
 # 注意：绝不按进程名 kills。Path 读不到（其它用户、高完整性级别、已退出）时归入 OTHER，
 # 只报告不动手 —— 宁漏杀不误杀。
 
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('status', 'stop', 'wait')]
+    [ValidateSet('status', 'stop', 'start', 'wait')]
     [string]$Action,
 
     [string]$Exe,
@@ -126,6 +130,31 @@ switch ($Action) {
         Emit-Counts -Split (Split-ByTarget -Candidates (Get-Candidates) -TargetPath $target) -Stopped $stopped
         Write-Output 'PID=0'
         Write-Output 'STARTED=0'
+    }
+
+    'start' {
+        if (-not (Test-Path -LiteralPath $target)) {
+            Write-Output 'PID=0'
+            Write-Output 'STARTED=0'
+            exit 3
+        }
+        # 用 CreateProcess（UseShellExecute = $false）启动，绕开 ShellExecute 的发布者校验：
+        # 未签名 exe 在 Low IL 目录里也不会弹「打开文件 - 安全警告」，非交互时不会卡住。
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $target
+        $psi.UseShellExecute = $false
+        $psi.WorkingDirectory = Split-Path -Parent $target
+        try {
+            $started = [System.Diagnostics.Process]::Start($psi)
+        }
+        catch {
+            Write-Output ('START_ERROR=' + $_.Exception.Message)
+            Write-Output 'PID=0'
+            Write-Output 'STARTED=0'
+            exit 1
+        }
+        Write-Output ('PID=' + $started.Id)
+        Write-Output 'STARTED=1'
     }
 
     'wait' {

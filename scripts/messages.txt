@@ -45,6 +45,7 @@ S_STEPCHECK:[2/2] 运行自检...
 S_FAILCHECK:[失败] 自检未通过，未启动程序。
 S_CHECKOK:      自检通过。
 S_NOEXE:[错误] 找不到可执行文件，未启动程序。
+S_STARTFAIL:[错误] 启动进程失败（未能创建），未启动程序。
 S_EXPECT:        期望路径  
 S_STARTING:启动 PdxNext...
 S_EXE:  可执行文件  
@@ -75,6 +76,7 @@ V_PERF:运行交互性能测量 (winapp perf)...
 V_EXE:  可执行文件:
 V_WAIT:      等待进程启动（最多 10 秒）...
 V_FAILSTART:[失败] 程序启动后 10 秒内退出，可能崩溃。日志:
+V_STARTFAIL:[失败] 启动进程失败（未能创建），请重试或检查安全软件/策略。日志:
 V_PID:      已启动，PID:
 V_OKBUILD:完成：构建与自检通过（未启动）。
 V_OKRUN:完成：构建、自检、启动均成功。
