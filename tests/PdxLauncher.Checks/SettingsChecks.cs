@@ -258,6 +258,15 @@ public static class SettingsChecks
         ChecksContext.Equal("页面纱：高对比度 + 关仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(false, true, PageVeilThemeKind.Dark));
         ChecksContext.Equal("页面纱：高对比度 + 开仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(true, true, PageVeilThemeKind.Light));
 
+        // 整窗遮罩（ShellScrim）：没有背景图恒不显示；有图时跟同一个开关，高对比度始终保留。
+        ChecksContext.Check("整窗遮罩：无背景图 = 隐藏", !PageVeilPolicy.ScrimVisible(false, false, false));
+        ChecksContext.Check("整窗遮罩：无背景图 + 开关开 = 隐藏", !PageVeilPolicy.ScrimVisible(false, true, false));
+        ChecksContext.Check("整窗遮罩：无背景图 + 高对比度 = 隐藏", !PageVeilPolicy.ScrimVisible(false, false, true));
+        ChecksContext.Check("整窗遮罩：有图 + 关 = 隐藏", !PageVeilPolicy.ScrimVisible(true, false, false));
+        ChecksContext.Check("整窗遮罩：有图 + 开 = 显示", PageVeilPolicy.ScrimVisible(true, true, false));
+        ChecksContext.Check("整窗遮罩：有图 + 高对比度 + 关 = 显示", PageVeilPolicy.ScrimVisible(true, false, true));
+        ChecksContext.Check("整窗遮罩：有图 + 高对比度 + 开 = 显示", PageVeilPolicy.ScrimVisible(true, true, true));
+
         var viewModel = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "ViewModels", "SettingsViewModel.cs"));
         ChecksContext.Check(
             "页面纱：保存后广播 PageVeilChanged",
@@ -273,6 +282,14 @@ public static class SettingsChecks
         ChecksContext.Check(
             "页面纱：WM_SETTINGCHANGE 也会刷新",
             mainWindow.Contains("message == 0x001A", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "整窗遮罩：主窗口统一走 UpdateShellScrimVisibility",
+            Regex.Matches(mainWindow, "UpdateShellScrimVisibility\\(\\)", RegexOptions.CultureInvariant).Count >= 5
+            && mainWindow.Contains("PageVeilPolicy.ScrimVisible(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "整窗遮罩：切开关后同步刷新",
+            mainWindow.Contains("PageVeilTheme.Apply(RootGrid.ActualTheme);", StringComparison.Ordinal)
+            && mainWindow.Contains("UpdateShellScrimVisibility();", StringComparison.Ordinal));
     }
 
     private static string? FindWorkspaceRoot()
