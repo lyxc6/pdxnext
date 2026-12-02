@@ -17,6 +17,9 @@ public sealed partial class GameLibraryPage : Page
     private CancellationTokenSource _lifetime = new();
     private ProcessStartResult? _lastLaunchResult;
 
+    /// <summary>启动成功提示自动收起的计时器；失败提示必须由用户自己关掉。</summary>
+    private readonly DispatcherTimer _launchResultTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+
     public GameLibraryPage()
     {
         InitializeComponent();
@@ -26,6 +29,7 @@ public sealed partial class GameLibraryPage : Page
         _globalBusyBinding.Refresh();
         _viewModel.GameActivated += OnGameActivated;
         _viewModel.LaunchCompleted += OnLaunchCompleted;
+        _launchResultTimer.Tick += OnLaunchResultTimerTick;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -77,6 +81,7 @@ public sealed partial class GameLibraryPage : Page
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _globalBusyBinding.Dispose();
+        _launchResultTimer.Stop();
         _lifetime.Cancel();
         AppServices.ThemesChanged -= OnThemesChanged;
         Localizer.Instance.LanguageChanged -= OnLanguageChanged;
@@ -274,6 +279,7 @@ public sealed partial class GameLibraryPage : Page
     private void ShowLaunchResult(ProcessStartResult result)
     {
         _lastLaunchResult = result;
+        _launchResultTimer.Stop();
 
         if (result.Started)
         {
@@ -291,5 +297,16 @@ public sealed partial class GameLibraryPage : Page
         }
 
         LibraryInfoBar.IsOpen = true;
+        if (result.Started)
+        {
+            // 成功提示看一眼就够了，留着只会把下面的卡片往下挤；失败必须留着等用户读。
+            _launchResultTimer.Start();
+        }
+    }
+
+    private void OnLaunchResultTimerTick(object? sender, object e)
+    {
+        _launchResultTimer.Stop();
+        LibraryInfoBar.IsOpen = false;
     }
 }

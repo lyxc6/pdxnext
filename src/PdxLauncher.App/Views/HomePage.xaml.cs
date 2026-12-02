@@ -92,6 +92,9 @@ public sealed partial class HomePage : Page
     /// <summary>最近一次启动结果：切语言时按新语言重写启动结果 InfoBar。</summary>
     private ProcessStartResult? _lastLaunchResult;
 
+    /// <summary>启动成功提示自动收起的计时器；失败提示必须由用户自己关掉。</summary>
+    private readonly DispatcherTimer _launchResultTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+
     /// <summary>首帧探测只挂一次：<c>CompositionTarget.Rendering</c> 命中后退订，不能重复挂。</summary>
     private bool _firstFrameHooked;
 
@@ -106,6 +109,7 @@ public sealed partial class HomePage : Page
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingHome, nameof(HomeViewModel.IsBusy));
         _globalBusyBinding.Refresh();
         _viewModel.LaunchCompleted += OnLaunchCompleted;
+        _launchResultTimer.Tick += OnLaunchResultTimerTick;
 
         // 主题按钮的状态（悬停提亮 / 按下缩放 / 禁用置灰）。PointerPressed 等会被 Button 内部
         // 标记成 handled，必须 handledEventsToo:true 才收得到。
@@ -187,6 +191,7 @@ public sealed partial class HomePage : Page
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _globalBusyBinding.Dispose();
+        _launchResultTimer.Stop();
         CompositionTarget.Rendering -= OnFirstFrameRendering;
         AppServices.CurrentGameChanged -= OnCurrentGameChanged;
         Localizer.Instance.LanguageChanged -= OnLanguageChanged;
@@ -504,6 +509,7 @@ public sealed partial class HomePage : Page
     private void ShowLaunchResult(ProcessStartResult result)
     {
         _lastLaunchResult = result;
+        _launchResultTimer.Stop();
 
         if (result.Started)
         {
@@ -521,6 +527,17 @@ public sealed partial class HomePage : Page
         }
 
         HomeInfoBar.IsOpen = true;
+        if (result.Started)
+        {
+            // 成功提示看一眼就够了，留着只会把下面的公告卡往下挤；失败必须留着等用户读。
+            _launchResultTimer.Start();
+        }
+    }
+
+    private void OnLaunchResultTimerTick(object? sender, object e)
+    {
+        _launchResultTimer.Stop();
+        HomeInfoBar.IsOpen = false;
     }
 
     /// <summary>
