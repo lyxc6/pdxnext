@@ -19,6 +19,14 @@
             <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#991B1B1F" />
 
             <!--
+                内容区（NavigationView 的 ContentGrid）底色：框架模板给的是 LayerFillColorDefaultBrush
+                （#4C3A3A3A，30% 灰），会把整窗背景图压出一层灰。
+                这里换成本项目自己的画笔，由 PageVeilTheme 按「页面背景遮罩」开关着色：关 = 全透明，
+                开 = 回到框架那层灰。控件级的覆盖见 MainWindow.xaml 的 NavigationView.Resources。
+            -->
+            <SolidColorBrush x:Key="PdxContentAreaBrush" Color="#00000000" />
+
+            <!--
                 只保留本项目真正需要的语义画笔：窗口底色 / 整窗遮罩 / 导航栏玻璃 / 页面纱 / 卡片（含玻璃）/
                 卡片描边 / 图片占位 / 遮罩文字。
                 其余一律用 WinUI 内置主题资源（TextFillColor*、CardBackgroundFillColor*、SubtleFillColor*、
@@ -36,11 +44,14 @@
                     默认关时顶部不再压暗。
                 纱/玻璃就是页面底色加 alpha：没有背景图时压在同色底上等于原色，视觉与旧版一致。
 
-                下面四个 NavigationView* key 是 WinUI 框架模板（generic.xaml）用的内部资源名，
-                必须在三套主题字典里都覆盖，否则左栏会退回亚克力/不透明底，把整窗背景挡住：
-                  NavigationViewDefaultPaneBackground / NavigationViewExpandedPaneBackground —— 根 SplitView 的 PaneBackground
-                  NavigationViewTopPaneBackground —— 顶部导航形态用
-                  NavigationViewContentBackground —— 内容宿主 ContentGrid 的底色
+                下面这四个 NavigationView* key 是 WinUI 框架模板（generic.xaml）用的内部资源名。
+                注意：在 Application.Resources 这一层写它们是**无效的**——XamlControlsResources 是合并字典，
+                同名键的优先级高于本字典自己的 ThemeDictionaries（实测左栏与内容区仍取框架值）。
+                真正生效的覆盖写在 MainWindow.xaml 的 NavigationView.Resources（控件级作用域更近）：
+                  NavigationViewContentBackground —— 内容宿主 ContentGrid 的底色（框架给 30% 灰 #4C3A3A3A，
+                    会把整窗背景图压出一层灰；这里换成 PdxContentAreaBrush，由遮罩开关控制显隐）
+                  NavigationViewDefaultPaneBackground / NavigationViewExpandedPaneBackground / NavigationViewTopPaneBackground
+                    —— 左栏底色；当前保持框架默认（透明），背景图直接透出来，不额外加灰。
             -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
@@ -77,7 +88,6 @@
                     <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PdxPaneGlassBrush" />
-                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="PdxWindowBackgroundBrush" Color="#FFF3F3F3" />
@@ -113,7 +123,6 @@
                     <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PdxPaneGlassBrush" />
-                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="PdxWindowBackgroundBrush" Color="#FF000000" />
@@ -142,7 +151,6 @@
                     <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PdxPaneGlassBrush" />
                     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PdxPaneGlassBrush" />
-                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

@@ -54,4 +54,32 @@ internal static class PageVeilPolicy
     /// </summary>
     public static bool ScrimVisible(bool hasBackground, bool enabled, bool highContrast) =>
         hasBackground && (highContrast || enabled);
+
+    /// <summary>内容宿主（NavigationView 的 ContentGrid）底色：与框架一致，暗色 30% 灰。</summary>
+    public const uint DarkContentArea = 0x4C3A3A3A;
+
+    /// <summary>内容宿主底色：与框架一致，浅色 50% 白。</summary>
+    public const uint LightContentArea = 0x80FFFFFF;
+
+    /// <summary>内容宿主底色：高对比度用不透明黑，保证前景文字对比度。</summary>
+    public const uint HighContrastContentArea = 0xFF000000;
+
+    /// <summary>
+    /// 内容宿主底色的 ARGB：<paramref name="enabled"/> 为真时按主题给回框架那层灰，
+    /// 否则全透明（整窗背景图原样透出）。高对比度一律不透明黑。
+    /// </summary>
+    public static uint ResolveContentArea(bool enabled, bool highContrast, PageVeilThemeKind theme)
+    {
+        if (highContrast)
+        {
+            return HighContrastContentArea;
+        }
+
+        if (!enabled)
+        {
+            return Transparent;
+        }
+
+        return theme == PageVeilThemeKind.Light ? LightContentArea : DarkContentArea;
+    }
 }
