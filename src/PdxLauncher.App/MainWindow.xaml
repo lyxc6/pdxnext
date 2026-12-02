@@ -183,6 +183,19 @@
             OpenPaneLength="216"
             PaneDisplayMode="Left">
 
+            <!--
+                内容宿主 ContentGrid 的底色。框架模板写的是 {ThemeResource NavigationViewContentBackground}，
+                默认取 LayerFillColorDefaultBrush（暗色 #4C3A3A3A，30% 灰）——整窗背景图会被这层灰压住，
+                看上去像「遮罩没去掉」。这个键必须写在控件级作用域（这里）才压得住 App 级：
+                App.xaml 里的同名 ThemeDictionaries 条目会被 XamlControlsResources 合并字典盖掉。
+                这里指向 App.xaml 顶层那支 PdxContentAreaBrush，由 PageVeilTheme 按「页面背景遮罩」开关着色。
+            -->
+            <NavigationView.Resources>
+                <ResourceDictionary>
+                    <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="PdxContentAreaBrush" />
+                </ResourceDictionary>
+            </NavigationView.Resources>
+
             <NavigationView.MenuItems>
                 <NavigationViewItem
                     AutomationProperties.AutomationId="navHome"
