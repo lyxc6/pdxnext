@@ -217,12 +217,6 @@ public sealed partial class ModLibraryRowViewModel : LocalizedObservableObject
         HasWorkshopPage
         && SteamState is { IsSubscribed: not false, IsInstalled: not true, IsDownloading: not true };
 
-    /// <summary>这条是否在 Steam 里被设为「本地禁用」（订阅还在，但游戏不加载）。</summary>
-    public bool IsSteamDisabledLocally => SteamState?.IsDisabledLocally == true;
-
-    /// <summary>「在 Steam 里禁用 / 启用」按钮的文案：当前禁用时是「启用」，否则是「禁用」。</summary>
-    public string SteamDisableActionText => T(IsSteamDisabledLocally ? Keys.ModlibSteamEnableName : Keys.ModlibSteamDisableName);
-
     /// <summary>支持版本文本的自动化 Id。</summary>
     public string VersionAutomationId => "modLibraryVersion_" + ModId.ToString("N");
 
@@ -243,9 +237,6 @@ public sealed partial class ModLibraryRowViewModel : LocalizedObservableObject
 
     /// <summary>行尾「在 Steam 里触发下载」按钮的自动化 Id。</summary>
     public string SteamDownloadAutomationId => "modLibrarySteamDownload_" + ModId.ToString("N");
-
-    /// <summary>行尾「在 Steam 里禁用 / 启用」按钮的自动化 Id。</summary>
-    public string SteamDisableAutomationId => "modLibrarySteamDisable_" + ModId.ToString("N");
 
     /// <summary>Steam 状态徽标的自动化 Id。</summary>
     public string SteamStateAutomationId => "modLibrarySteamState_" + ModId.ToString("N");

@@ -94,7 +94,7 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    /// <summary>是否正在跑一次 Steam 写操作（触发下载 / 本地禁用）；期间按钮置灰。</summary>
+    /// <summary>是否正在跑一次 Steam 写操作（触发下载）；期间按钮置灰。</summary>
     [ObservableProperty]
     private bool _isSteamActionBusy;
 
@@ -435,34 +435,6 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
             fileId,
             static (source, id, ct) => source.TriggerDownloadAsync(id, ct),
             () => T(Keys.ModlibSteamDownloadRequested, row.Name)).ConfigureAwait(true);
-    }
-
-    /// <summary>
-    /// 在 Steam 里把这一条设为本地禁用 / 解除禁用（订阅保留）。
-    /// 写操作同样受「在启动器内订阅 / 退订 Steam 工坊」开关约束。
-    /// </summary>
-    /// <param name="row">目标行。</param>
-    /// <returns>异步任务。</returns>
-    public async Task SetSteamDisabledLocallyAsync(ModLibraryRowViewModel row)
-    {
-        ArgumentNullException.ThrowIfNull(row);
-
-        if (!AppServices.Settings.SteamWorkshopSubscribeEnabled)
-        {
-            SetStatus(T(Keys.ModlibSteamWriteDisabled));
-            return;
-        }
-
-        if (row.WorkshopId is not { Length: > 0 } workshopId || !ulong.TryParse(workshopId, out var fileId))
-        {
-            return;
-        }
-
-        var disable = !row.IsSteamDisabledLocally;
-        await RunSteamActionAsync(
-            fileId,
-            (source, id, ct) => source.SetDisabledLocallyAsync(id, disable, ct),
-            null).ConfigureAwait(true);
     }
 
     /// <summary>

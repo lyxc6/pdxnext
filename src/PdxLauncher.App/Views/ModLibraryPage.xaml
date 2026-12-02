@@ -157,11 +157,6 @@
                                         Click="OnSteamDownloadClick"
                                         IsEnabled="{x:Bind CanTriggerSteamDownload, Mode=OneTime}"
                                         AutomationProperties.AutomationId="menuModLibrarySteamDownload" />
-                                    <MenuFlyoutItem
-                                        Text="{x:Bind SteamDisableActionText, Mode=OneWay}"
-                                        Click="OnSteamDisableClick"
-                                        IsEnabled="{x:Bind HasWorkshopPage, Mode=OneTime}"
-                                        AutomationProperties.AutomationId="menuModLibrarySteamDisable" />
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem
                                         Text="{x:Bind L.CommonPageRefresh, Mode=OneWay}"
@@ -384,20 +379,6 @@
                                             AutomationProperties.Name="{x:Bind L.ModlibSteamDownloadName, Mode=OneWay}"
                                             Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshopPage), Mode=OneTime}">
                                         <FontIcon Glyph="&#xE896;" FontSize="16" />
-                                    </Button>
-
-                                    <!-- 在 Steam 里本地禁用 / 解除禁用（订阅保留，只是游戏不加载） -->
-                                    <Button Width="32"
-                                            Height="32"
-                                            Padding="0"
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Click="OnSteamDisableClick"
-                                            ToolTipService.ToolTip="{x:Bind SteamDisableActionText, Mode=OneWay}"
-                                            AutomationProperties.AutomationId="{x:Bind SteamDisableAutomationId, Mode=OneTime}"
-                                            AutomationProperties.Name="{x:Bind SteamDisableActionText, Mode=OneWay}"
-                                            Visibility="{x:Bind svc:XamlVisibility.FromBool(HasWorkshopPage), Mode=OneTime}">
-                                        <FontIcon Glyph="&#xE8D8;" FontSize="16" />
                                     </Button>
                                 </StackPanel>
                             </StackPanel>
