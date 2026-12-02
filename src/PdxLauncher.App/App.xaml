@@ -27,11 +27,13 @@
 
                 整窗背景（方案 B）：游戏主题背景图铺满窗口，标题栏与 NavigationView 浮在图上，所以
                   · PdxWindowScrimBrush 压在图与文字之间，保证对比度；
+                    显隐由设置「页面背景遮罩」控制，默认关（关=背景图原样显示）；高对比度始终保留黑遮罩；
                   · PdxPaneGlassBrush 是左栏的玻璃底，透过它能看见图；
                   · PdxPageVeilBrush 是内容页的纱，主页例外（Transparent，直接把图当主视觉）；
-                    是否显示由设置「页面背景纱」控制，默认关；高对比度始终保留黑纱；
+                    是否显示由同一个设置开关控制，默认关；高对比度始终保留黑纱；
                   · PdxCardGlassBrush 是主页卡片的玻璃底；
-                  · PdxTopScrimBrush 是标题栏条顶部的渐隐压暗，保证标题在浅色/高亮主题图上仍读得清。
+                  · PdxTopScrimBrush 是标题栏条顶部的渐隐压暗，随 PdxWindowScrimBrush 一起显隐；
+                    默认关时顶部不再压暗。
                 纱/玻璃就是页面底色加 alpha：没有背景图时压在同色底上等于原色，视觉与旧版一致。
 
                 下面四个 NavigationView* key 是 WinUI 框架模板（generic.xaml）用的内部资源名，

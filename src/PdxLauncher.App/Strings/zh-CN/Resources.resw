@@ -3971,13 +3971,13 @@
     <value>左栏已显示</value>
   </data>
   <data name="SettingsInterfacePageVeil" xml:space="preserve">
-    <value>页面背景遮罩</value>
+    <value>背景遮罩</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>关闭后内容页直接显示游戏背景；高对比度模式始终保留遮罩。</value>
+    <value>关闭后内容页与整窗背景都不加遮罩，游戏背景原样显示；高对比度模式始终保留遮罩。</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
-    <value>页面背景遮罩</value>
+    <value>背景遮罩</value>
   </data>
   <data name="SettingsAdvancedModEditorNav" xml:space="preserve">
     <value>显示 Mod 编辑页菜单入口</value>
@@ -4052,10 +4052,10 @@
     <value>背景显示方式已改为「{0}」，已立即生效</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOff" xml:space="preserve">
-    <value>页面背景遮罩已关闭</value>
+    <value>背景遮罩已关闭</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOn" xml:space="preserve">
-    <value>页面背景遮罩已开启</value>
+    <value>背景遮罩已开启</value>
   </data>
   <data name="SettingsInterfaceStatusLanguage" xml:space="preserve">
     <value>界面语言已切换为「{0}」，DLC 简介在下次加载时按新语言获取</value>

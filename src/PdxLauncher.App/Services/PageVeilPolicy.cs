@@ -47,4 +47,11 @@ internal static class PageVeilPolicy
 
         return theme == PageVeilThemeKind.Light ? LightVeil : DarkVeil;
     }
+
+    /// <summary>
+    /// 整窗遮罩（<c>ShellScrim</c>，含标题栏顶部渐隐带）是否显示：没有背景图时恒不显示；
+    /// 有图时跟页面纱共用同一个开关，高对比度始终保留（纯黑遮罩保证前景对比度）。
+    /// </summary>
+    public static bool ScrimVisible(bool hasBackground, bool enabled, bool highContrast) =>
+        hasBackground && (highContrast || enabled);
 }

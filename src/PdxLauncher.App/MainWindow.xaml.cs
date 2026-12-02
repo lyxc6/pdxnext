@@ -246,6 +246,7 @@ public sealed partial class MainWindow : Window
             // 控件模板此时才应用完，框架可能刚写过自己的 caption 颜色，这里覆盖成主题配色。
             TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
             PageVeilTheme.Apply(RootGrid.ActualTheme);
+            UpdateShellScrimVisibility();
 
             _navigation.Frame = ContentFrame;
             NavigateTo(NavigationService.HomeTag);
@@ -1594,7 +1595,7 @@ public sealed partial class MainWindow : Window
                 + ", AlignmentX=" + ShellBackgroundBrush.AlignmentX
                 + ", 有图=" + hasBackground + "）");
         }
-        ShellScrim.Visibility = hasBackground ? Visibility.Visible : Visibility.Collapsed;
+        UpdateShellScrimVisibility();
 
         var wantBlur = hasBackground && BackgroundDisplayModeCatalog.UsesBlurredBackdrop(mode);
         if (wantBlur && ShellBackgroundBlurBrush.ImageSource is null)
@@ -1606,6 +1607,21 @@ public sealed partial class MainWindow : Window
             wantBlur && ShellBackgroundBlurBrush.ImageSource is not null
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 刷新整窗遮罩显隐：有背景图且「页面背景遮罩」开关打开（或高对比度）才显示。
+    /// 开关关闭时背景图原样露出，标题栏顶部渐隐带随父 Grid 一并隐藏。
+    /// </summary>
+    private void UpdateShellScrimVisibility()
+    {
+        var enabled = AppServices.IsInitialized && AppServices.Settings.PageVeilEnabled;
+        ShellScrim.Visibility = PageVeilPolicy.ScrimVisible(
+            ShellBackgroundBrush.ImageSource is not null,
+            enabled,
+            TitleBarTheme.IsHighContrast())
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     /// <summary>按 96 像素宽解码当前背景图做模糊铺底；失败只记日志（退化成纯色边，不抛）。</summary>
@@ -1646,10 +1662,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>设置页改了内容页背景纱：派发到 UI 线程后更新全局主题资源。</summary>
+    /// <summary>设置页改了内容页背景遮罩：派发到 UI 线程后更新全局画笔与整窗遮罩显隐。</summary>
     private void OnPageVeilChanged(object? sender, EventArgs e)
     {
-        if (!DispatcherQueue.TryEnqueue(() => PageVeilTheme.Apply(RootGrid.ActualTheme)))
+        if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                PageVeilTheme.Apply(RootGrid.ActualTheme);
+                UpdateShellScrimVisibility();
+            }))
         {
             if (AppServices.IsInitialized)
             {
@@ -1835,6 +1855,7 @@ public sealed partial class MainWindow : Window
             {
                 TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
                 PageVeilTheme.Apply(RootGrid.ActualTheme);
+                UpdateShellScrimVisibility();
             });
             return DefSubclassProc(hwnd, message, wParam, lParam);
         }
@@ -2156,5 +2177,6 @@ public sealed partial class MainWindow : Window
     {
         TitleBarTheme.Apply(AppWindow, RootGrid.ActualTheme);
         PageVeilTheme.Apply(RootGrid.ActualTheme);
+        UpdateShellScrimVisibility();
     }
 }

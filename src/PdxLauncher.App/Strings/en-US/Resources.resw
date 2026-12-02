@@ -3971,13 +3971,13 @@ Continue?</value>
     <value>Left pane shown</value>
   </data>
   <data name="SettingsInterfacePageVeil" xml:space="preserve">
-    <value>Page background veil</value>
+    <value>Background scrim</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>When off, content pages show the game background directly; high contrast always keeps the veil.</value>
+    <value>When off, content pages and the window background show the game art without any scrim; high contrast always keeps it.</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
-    <value>Page background veil</value>
+    <value>Background scrim</value>
   </data>
   <data name="SettingsAdvancedModEditorNav" xml:space="preserve">
     <value>Show Mod Editor menu entry</value>
@@ -4052,10 +4052,10 @@ Continue?</value>
     <value>Background layout set to "{0}" and applied immediately</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOff" xml:space="preserve">
-    <value>Page background veil turned off</value>
+    <value>Background scrim turned off</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOn" xml:space="preserve">
-    <value>Page background veil turned on</value>
+    <value>Background scrim turned on</value>
   </data>
   <data name="SettingsInterfaceStatusLanguage" xml:space="preserve">
     <value>Language switched to "{0}"; DLC descriptions use it from the next load</value>
