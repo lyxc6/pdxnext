@@ -6,7 +6,7 @@
 一个用 **WinUI 3 / Windows App SDK** 重写的 Paradox 游戏启动器，目标是替代 P 社官方启动器
 （Electron + 内嵌 sqlite 的那套），做到**秒开、可离线、不碰官方目录**。
 
-> **交接与任务拆分见 [HANDOFF.md](HANDOFF.md)** —— 当前进度、环境限制、待办任务（T1–T8）都在里面。
+> **交接与任务拆分见 [HANDOFF.md](HANDOFF.md)** —— 当前进度、环境限制、任务清单与状态（T1–T13，含已完成项与遗留真机验证）都在里面。注意 HANDOFF 顶部「一句话现状」章节更新滞后于当前分支，任务真实状态以各任务小节与代码/提交为准。
 
 > **⚠ 使用范围**：个人自用工具，不随包分发游戏本体或 DLC 内容，也不提供任何绕过购买的下载源。
 > 仓库里的「补丁素材」（`src\PdxLauncher.Core\Patch\Assets\`）是第三方 Steamworks 代理 DLL
@@ -206,8 +206,7 @@ src\PdxLauncher.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\PdxLaunc
 dist\PdxNext\PdxLauncher.App.exe
 ```
 
-两个目录都是 **538 个文件（顶层 438 项：349 个文件 + 89 个本地化子目录）/ 约 232 MB**，
-内容逐项一致（`diff` 无差异）。自包含部署
+两个目录内容应逐项一致（`publish.cmd` 用 `robocopy /MIR` 同步，发版前用 `diff` 复核；文件数随依赖变化会漂移，不要以历史数字为准）。自包含部署
 （`SelfContained=true` + `WindowsAppSDKSelfContained=true`），
 **目标机不需要装 .NET 运行时，也不需要装 Windows App SDK Runtime**。
 
@@ -767,7 +766,7 @@ NuGet.config                   :: <clear/>，全离线
 installer/
   PdxNext.iss                  :: Inno Setup 7 双模式安装器脚本
 src/
-  PdxLauncher.Core/            :: 205 个 .cs，无任何 WinUI 依赖，可单测
+  PdxLauncher.Core/            :: 417 个 .cs（不含 bin/obj），无任何 WinUI 依赖，可单测
     Abstractions/              :: 接口（IGameCatalog / IPlaySetRepository / IGameLauncher / INewsFeedService ...）
     Contracts/                 :: 不可变 record 数据模型
     Games/                     :: Steam 库探测、launcher-settings 解析、游戏目录展开、路径规则（V3 非 ASCII）
@@ -785,7 +784,7 @@ src/
     Patch/                     :: 补丁素材（内嵌 loader + cream_api.ini）、目标目录判定、打补丁 / 还原
     ModStudio/                 :: Mod 创建：描述符规则/读取/编辑、legacy 与 V3 metadata 生成、本地清单、发布记录、内嵌默认封面（Assets/）
     Mcp/                       :: MCP 工具/能力/客户端目录、密钥与运行时授权、调用历史、页面快照、变更计划、草稿与播放集路由
-  PdxLauncher.App/             :: 155 个 .cs + 18 个 .xaml，WinUI 3 层
+  PdxLauncher.App/             :: 243 个 .cs + 27 个 .xaml（不含 bin/obj），WinUI 3 层
     Assets/                    :: AppIcon.ico（9 帧 16→256）+ 8 张模板同名 PNG，全部由 tools/gen-app-icon.py 生成
     Strings/                   :: zh-CN/en-US 的 Resources.resw（文案唯一真源，见 README.md）
     Localization/              :: Localizer（ResourceManager + 可切换 ResourceContext）、LocalizedObservableObject、SizeFormatter
