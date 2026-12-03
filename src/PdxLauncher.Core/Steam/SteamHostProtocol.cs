@@ -414,9 +414,6 @@ public static class WorkshopBatchOps
     /// <summary>只读状态（不改变任何东西）。</summary>
     public const string State = "state";
 
-    /// <summary>触发下载（Steam 侧立即排队）。</summary>
-    public const string Download = "download";
-
     /// <summary>在 Steam 里本地禁用（订阅关系保留）。</summary>
     public const string Disable = "disable";
 
@@ -424,7 +421,7 @@ public static class WorkshopBatchOps
     public const string Enable = "enable";
 
     /// <summary>所有已知动作。</summary>
-    public static IReadOnlyList<string> All { get; } = new[] { State, Download, Disable, Enable };
+    public static IReadOnlyList<string> All { get; } = new[] { State, Disable, Enable };
 
     /// <summary>这个动作会不会改变 Steam 侧状态（决定要不要用户显式开启「写入」开关）。</summary>
     /// <param name="op">动作名。</param>

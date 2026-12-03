@@ -1,4 +1,4 @@
-# PdxNext 开发文档
+﻿# PdxNext 开发文档
 
 面向贡献者与维护者的开发笔记：构建、离线依赖、安装包与自动更新、实现细节、目录结构、自检、
 数据隔离、已知限制与排错。面向使用者的项目介绍见仓库根 [README.md](../README.md)。
@@ -6,7 +6,7 @@
 一个用 **WinUI 3 / Windows App SDK** 重写的 Paradox 游戏启动器，目标是替代 P 社官方启动器
 （Electron + 内嵌 sqlite 的那套），做到**秒开、可离线、不碰官方目录**。
 
-> **交接与任务拆分见 [HANDOFF.md](HANDOFF.md)** —— 当前进度、环境限制、待办任务（T1–T8）都在里面。
+> **交接与任务拆分见 [HANDOFF.md](HANDOFF.md)** —— 当前进度、环境限制、任务清单与状态（T1–T13，含已完成项与遗留真机验证）都在里面。注意 HANDOFF 顶部「一句话现状」章节更新滞后于当前分支，任务真实状态以各任务小节与代码/提交为准。
 
 > **⚠ 使用范围**：个人自用工具，不随包分发游戏本体或 DLC 内容，也不提供任何绕过购买的下载源。
 > 仓库里的「补丁素材」（`src\PdxLauncher.Core\Patch\Assets\`）是第三方 Steamworks 代理 DLL
@@ -83,6 +83,8 @@ start.cmd /?     :: 打印用法
 
 `start.cmd` 每次都跑增量构建（不猜时间戳、不做短路），改完代码直接双击就是最新版本；
 它自己会 `cd` 到仓库根、自动找 `dotnet`、只在构建或自检失败时停住窗口，成功就悄悄把窗口关掉。
+拉起 `PdxLauncher.App.exe` 走 CreateProcess（`scripts\pdx-app-process.ps1 -Action start`），不经 ShellExecute，
+所以未签名 exe 在 worktree / Low IL 目录里也不会弹「打开文件 - 安全警告」。
 **它和 `scripts\messages.txt` 之外不写任何中文**（顶层 `.cmd` 必须纯 ASCII，见 §7 最后一条）。
 
 ### 给其他对话 / 自动化的入口
@@ -204,8 +206,7 @@ src\PdxLauncher.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\PdxLaunc
 dist\PdxNext\PdxLauncher.App.exe
 ```
 
-两个目录都是 **538 个文件（顶层 438 项：349 个文件 + 89 个本地化子目录）/ 约 232 MB**，
-内容逐项一致（`diff` 无差异）。自包含部署
+两个目录内容应逐项一致（`publish.cmd` 用 `robocopy /MIR` 同步，发版前用 `diff` 复核；文件数随依赖变化会漂移，不要以历史数字为准）。自包含部署
 （`SelfContained=true` + `WindowsAppSDKSelfContained=true`），
 **目标机不需要装 .NET 运行时，也不需要装 Windows App SDK Runtime**。
 
@@ -384,10 +385,8 @@ Cities: Skylines 则是**本体根本不读任何加载文件**——它的 mod 
   Steam 排队中 / Steam 本地已禁用，取自 Steamworks `GetItemState` + `GetItemDownloadInfo`，见 `docs/DATA-FORMATS.md` §18.5），
   状态未知（子进程刚 Init 还没同步、或本来就查不到）时不显示，绝不当成「没订阅」；
   行尾**四个图标按钮**分别是打开工坊详情页（复用创意工坊那个详情子页）、
-  打开本地文件夹、在 Steam 中打开、在浏览器中打开（拿不到目录或工坊编号时对应按钮置灰），
-  后面还有两个按需出现的按钮：**让 Steam 下载**（`DownloadItem`，没装或需要更新时可用）与
-  **在 Steam 中禁用 / 启用**（`SetItemsDisabledLocally`，工坊层的「订阅但本地禁用」，和退订是两件事，
-  要先用设置里打开「在启动器内订阅 / 退订 Steam 工坊」）；支持搜索（名称 / 注册 ID / 目录）、
+  打开本地文件夹、在 Steam 中打开、在浏览器中打开（拿不到目录或工坊编号时对应按钮置灰）；
+  支持搜索（名称 / 注册 ID / 目录）、
   **按来源筛选（全部 / 本地 / 订阅）**、按名称 / 大小 / 订阅时间排序、刷新；数量只显示在底部状态栏：
   未筛选时是全库总数，筛选后是「显示 X / N 个 mod」，页头不再重复计数。
   行操作的地址由 `SteamWorkshop` 拼装：创意工坊 id 优先取 `mods.steamId`，为空时回退从
@@ -767,7 +766,7 @@ NuGet.config                   :: <clear/>，全离线
 installer/
   PdxNext.iss                  :: Inno Setup 7 双模式安装器脚本
 src/
-  PdxLauncher.Core/            :: 205 个 .cs，无任何 WinUI 依赖，可单测
+  PdxLauncher.Core/            :: 417 个 .cs（不含 bin/obj），无任何 WinUI 依赖，可单测
     Abstractions/              :: 接口（IGameCatalog / IPlaySetRepository / IGameLauncher / INewsFeedService ...）
     Contracts/                 :: 不可变 record 数据模型
     Games/                     :: Steam 库探测、launcher-settings 解析、游戏目录展开、路径规则（V3 非 ASCII）
@@ -785,7 +784,7 @@ src/
     Patch/                     :: 补丁素材（内嵌 loader + cream_api.ini）、目标目录判定、打补丁 / 还原
     ModStudio/                 :: Mod 创建：描述符规则/读取/编辑、legacy 与 V3 metadata 生成、本地清单、发布记录、内嵌默认封面（Assets/）
     Mcp/                       :: MCP 工具/能力/客户端目录、密钥与运行时授权、调用历史、页面快照、变更计划、草稿与播放集路由
-  PdxLauncher.App/             :: 155 个 .cs + 18 个 .xaml，WinUI 3 层
+  PdxLauncher.App/             :: 243 个 .cs + 27 个 .xaml（不含 bin/obj），WinUI 3 层
     Assets/                    :: AppIcon.ico（9 帧 16→256）+ 8 张模板同名 PNG，全部由 tools/gen-app-icon.py 生成
     Strings/                   :: zh-CN/en-US 的 Resources.resw（文案唯一真源，见 README.md）
     Localization/              :: Localizer（ResourceManager + 可切换 ResourceContext）、LocalizedObservableObject、SizeFormatter
@@ -802,7 +801,7 @@ docs/PDX-SDK/                :: PDX.SDK 的反编译参考（只读，不参与�
                                 ilspycmd -p --nested-directories -o docs/PDX-SDK/PDX.SDK sdk/pdx/PDX.SDK.dll
                                 （Contracts / Network 同理；生成后删掉各目录的 *.csproj）
 tests/
-  PdxLauncher.Checks/          :: 207 个检查类，纯 console 自检（无 xunit，因为离线）
+  PdxLauncher.Checks/          :: 209 个检查类，纯 console 自检（无 xunit，因为离线）
   fixtures/                    :: 抓下来的真实数据样本
 docs/
   HANDOFF.md                   :: 交接文档：已完成项 / 已知缺陷 / 下一步
@@ -827,7 +826,7 @@ tools/
 > 逐字节重读批处理文件，非 ASCII 字节在 cp936 等代码页下会把行边界撕开，导致偶发的
 > `'行文件:' is not recognized as an internal or external command` 之类假报错。
 
-检查工程目前有 **207 个检查类**；其余 `.cs` 文件是自检框架与替身。
+检查工程目前有 **209 个检查类**；其余 `.cs` 文件是自检框架与替身。
 
 ---
 
@@ -837,7 +836,7 @@ tools/
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 ```
 
-输出 `检查类: 207，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
+输出 `检查类: 209，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
 launcher-settings 解析、两套加载文件格式的写入/回读、播放集与 sqlite、Mod 库只读读取、
 Mod 创建（legacy `.mod`/`descriptor.mod` 与 V3 `.metadata/metadata.json` 生成、非法输入拒绝、本地清单合并、发布记录与发布协议参数、
 工坊发布面：可见性四档映射、1 MB 与张数上限、五种 YouTube 链接解析、30 种语言码与归一化、请求 JSON 全字段往返、旧 `public` 记录回显、内嵌默认封面的 PNG 签名与落盘一致、
@@ -972,7 +971,7 @@ settings.json / dlc-descriptions.json / theme-cache / news-cache / mod-cache，�
    `SteamAPI_Init`，而 Steam 会把「调过它的进程」登记成该游戏的 game process（`SteamAPI_Shutdown` 不撤销）。
    2026-10-31 之前启动器自己调，导致游戏退出后 Steam 仍显示「运行中」，点 Steam 的「退出游戏」还会把启动器杀掉；
    现在改成同一个 exe 的隐藏宿主模式（`PdxLauncher.App.exe --steam-host probe|achievements|workshop-…`），探测约 1 s、订阅最多 25 s、
-   订阅集合（`workshop-subscribed`）最多 60 s、批量写（`workshop-batch`：下载 / 本地禁用 / 启用）最多 45 s，
+   订阅集合（`workshop-subscribed`）最多 60 s、批量写（`workshop-batch`：本地禁用 / 启用）最多 45 s，
    子进程一退 Steam 立刻除名。上传工坊条目最多 20 分钟，开了多语言时按语言数放大到 `20 分钟 ×（1 + 语言数）`。
    **启动器不在启动 / 切游戏时预读成就，也不保留常驻 `serve` worker**：常驻进程会让 Steam 在两次读取之间一直把游戏显示成
    「运行中」（2026-11-07 修复，见 HANDOFF §0.95）。成就只在用户打开成就页时按需读取，每次一个一次性 `achievements` 子进程。
@@ -1032,8 +1031,11 @@ icacls . /remove:g "%USERNAME%:(WO)" /T /C /Q
 ```
 
 改完 `icacls .` 应显示 `Mandatory Label\Medium Mandatory Level`，弹窗消失。
-临时绕过：用 `cmd /c start.cmd` 或 `Start-Process start.cmd` 启动（走 CreateProcess，不经 Explorer 的 ShellExecute 校验），
-或直接双击 `PdxLauncher.App.exe`。
+
+**启动 exe 这一步已经不走 ShellExecute**：`start.cmd` / `dev.cmd` / `dev.cmd perf` 都改为
+`scripts\pdx-app-process.ps1 -Action start`（CreateProcess，`UseShellExecute=$false`），所以即使目录仍是
+Low IL，拉起 `PdxLauncher.App.exe` 也不会再弹。仍会弹的只剩「Explorer 双击 `.cmd` 本身」这一跳：
+按上面的 icacls 修，或临时用 `cmd /c start.cmd`。
 
 **跑 `.cmd` 时冒出 `'行文件:' is not recognized as an internal or external command` 一类假报错**
 → 这是 cmd.exe 的**批处理文件字节撕裂**，不是脚本写错了，也不影响构建结果（构建照样

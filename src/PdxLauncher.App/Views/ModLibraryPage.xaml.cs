@@ -587,38 +587,6 @@ public sealed partial class ModLibraryPage : Page
         }
     }
 
-    /// <summary>行尾「让 Steam 下载」：触发一次工坊条目的高优先级下载。</summary>
-    private async void OnSteamDownloadClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (sender is FrameworkElement { DataContext: ModLibraryRowViewModel row })
-            {
-                await _viewModel.TriggerSteamDownloadAsync(row);
-            }
-        }
-        catch (Exception ex)
-        {
-            AppServices.Logger.Error("ModLibraryPage 触发 Steam 下载失败", ex);
-        }
-    }
-
-    /// <summary>行尾「在 Steam 中禁用 / 启用」：切换工坊条目的本地禁用位。</summary>
-    private async void OnSteamDisableClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (sender is FrameworkElement { DataContext: ModLibraryRowViewModel row })
-            {
-                await _viewModel.SetSteamDisabledLocallyAsync(row);
-            }
-        }
-        catch (Exception ex)
-        {
-            AppServices.Logger.Error("ModLibraryPage 切换 Steam 本地禁用失败", ex);
-        }
-    }
-
     /// <summary>行尾「在浏览器中打开」：用默认浏览器打开该 mod 的创意工坊页面。</summary>
     private void OnOpenBrowserClick(object sender, RoutedEventArgs e)    {
         try

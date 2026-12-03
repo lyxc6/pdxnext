@@ -3,6 +3,26 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号遵循
 [docs/VERSIONING.md](docs/VERSIONING.md)。
 
+## [1.4.9] - 2026-12-03
+
+### Added
+
+- 播放集搜索支持工坊 ID（两栏搜索框均可按纯数字或 `ugc_<id>.mod` 匹配 Steam 工坊 ID）；播放集单列内行与双列左栏候选行右键新增「打开详情页」「在浏览器中打开」，复用既有工坊详情导航。
+- 崩溃分析「疑似对象」可定位到具体 Mod：来源路径映射现在覆盖所有错误块（不止 11 类硬编码短语），zip Mod 按压缩包条目名归属，找不到强证据时回退到日志证据聚类取 Mod 名；Mod 行与结论行新增详情 / 浏览器 / Steam / 打开目录跳转。
+
+### Changed
+
+- 内容区灰底改由「背景遮罩」开关控制：`NavigationViewContentBackground` 框架默认给 30% 灰，改为在 `NavigationView.Resources` 控件级覆盖——关闭时全透明、开启时为框架灰、高对比度为不透明黑；移除 `App.xaml` 里三条被合并字典压住而从未生效的 Application 级覆盖。
+- 「背景遮罩」开关现在同时关闭整窗渐变压暗（`ShellScrim`）与标题栏顶部渐隐带，关掉后整窗游戏背景图不再发灰。
+- 移除 Mod 库页「在 Steam 中禁用 / 启用」与「让 Steam 下载」入口及关联 VM / 资源 / 自检代码；并从 `workshop-batch` 协议移除已无调用方的 `download` 动作（协议四动作→三动作）。Steam 状态徽标与浏览入口保留。
+- 启动 exe 改用 `CreateProcess`（`UseShellExecute=false`），消除未签名 exe 在 Low IL 目录弹出「打开文件 - 安全警告」并卡死的问题；顶层 `.cmd` 完整性级别显式设为 Medium，双击 `start.cmd` 不再弹警告。
+
+### Fixed
+
+- 修复 VIC3 / EU5 本地 mod 无法上传创意工坊：本地目录回溯现在保留 metadata 家族（`.metadata/metadata.json`）的有效路径，不再被抹成 null（2026-11-29 回归，CK3 不受影响）。
+- 修复崩溃分析同一脚本被多个 Mod 覆盖时只取第一个命中的误判，改为并列列出全部候选（如「A / B」）。
+- 修复启动成功后绿色提示横条不自动关闭：主页与游戏库页成功提示 8 秒后自动收起，失败提示仍保留等用户手动关闭。
+
 ## [1.4.8] - 2026-12-02
 
 ### Fixed

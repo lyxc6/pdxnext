@@ -8,6 +8,7 @@ using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Configuration;
 using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.LoadFiles;
+using PdxLauncher.Core.Online;
 using PdxLauncher.Core.Mods.Sorting;
 using PdxLauncher.Core.Playsets;
 using PdxLauncher.Core.Playsets.Share;
@@ -1523,6 +1524,49 @@ public sealed class ModsViewModel : LocalizedObservableObject
         }
     }
 
+    // ------------------------------------------------------------ 行右键菜单：工坊详情 / 浏览器
+
+    /// <summary>
+    /// 把播放集内的一行翻译成工坊详情行。编号不可用时返回 null（菜单项此时已置灰，这里是第二道闸）。
+    /// 缓存命中时详情行带上作者/评分等副标题，详情页自己还会再拉一次真实数据。
+    /// </summary>
+    public WorkshopRowViewModel? CreateDetailRow(ModRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return CreateDetailRow(row.WorkshopRef, row.Name, row.ModId, row.ThumbnailPath);
+    }
+
+    /// <summary>把左栏候选行翻译成工坊详情行；口径与播放集内行一致。</summary>
+    public WorkshopRowViewModel? CreateDetailRow(AddModRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return CreateDetailRow(row.WorkshopRef, row.Name, row.ModId, row.Entry.ThumbnailPath);
+    }
+
+    private WorkshopRowViewModel? CreateDetailRow(
+        ModWorkshopRef reference, string name, Guid modId, string? thumbnailPath)
+    {
+        if (!reference.CanOpen)
+        {
+            return null;
+        }
+
+        WorkshopInfoCacheEntry? cached = null;
+        if (AppServices.WorkshopInfo.TryGet(WorkshopInfoCache.Key(reference.Source, reference.Id), out var entry))
+        {
+            cached = entry;
+        }
+
+        var sizeBytes = _entryByModId.TryGetValue(modId, out var known) ? known.SizeBytes : null;
+        return WorkshopRowViewModel.FromLibrary(
+            reference,
+            name,
+            sizeBytes,
+            thumbnailPath,
+            cached,
+            ModThumbnailSizes.Pixels(AppServices.Settings.ModThumbnailSize));
+    }
+
     // ------------------------------------------------------------ 行右键菜单的状态栏反馈
 
     /// <summary>右键菜单「打开本地文件夹」成功后写状态栏。</summary>
@@ -1537,6 +1581,9 @@ public sealed class ModsViewModel : LocalizedObservableObject
 
     /// <summary>行没有可用的创意工坊 id 时写状态栏（复用 Mod 库页的现成文案）。</summary>
     public void ReportNoWorkshopAddress() => StatusMessage = T(Keys.ModlibStatusNoWorkshopAddress);
+
+    /// <summary>右键菜单「在浏览器中打开」成功后写状态栏。</summary>
+    public void ReportOpenedBrowser(string name) => StatusMessage = T(Keys.ModlibStatusOpenedBrowser, name);
 
     /// <summary>右键菜单「复制注册 ID」成功后写状态栏。</summary>
     public void ReportClipboardCopied(ModRowViewModel row)

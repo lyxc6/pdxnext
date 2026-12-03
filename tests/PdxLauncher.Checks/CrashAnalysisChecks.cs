@@ -1,6 +1,7 @@
 namespace PdxLauncher.Checks;
 
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -61,6 +62,8 @@ public static class CrashAnalysisChecks
 
         CheckStaticFiles(root);
         CheckAnalyzerFixture(fs);
+        CheckGenericErrorAttribution(fs);
+        CheckSharedSourceAmbiguity(fs);
         CheckNoCrashFallback(fs);
         CheckCorruptSettings(fs);
         CheckLogReader(fs);
@@ -184,6 +187,51 @@ public static class CrashAnalysisChecks
             zhTable.ContainsKey("ShellNavCrashAnalysis"));
         ChecksContext.Check("生成表含 create_building 结论键",
             zhTable.ContainsKey("CrashFindingCreateBuildingAutoPlacedTitle"));
+
+        // Mod 归属与跳转入口
+        var modTemplate = SliceBetween(xaml, "<DataTemplate x:Key=\"CrashModRowTemplate\"", "</DataTemplate>");
+        var findingTemplate = SliceBetween(xaml, "<DataTemplate x:Key=\"CrashFindingRowTemplate\"", "</DataTemplate>");
+        ChecksContext.Check("Mod 行绑定工坊详情按钮", modTemplate.Contains("OnModOpenDetailClick", StringComparison.Ordinal));
+        ChecksContext.Check("Mod 行绑定浏览器按钮", modTemplate.Contains("OnModOpenBrowserClick", StringComparison.Ordinal));
+        ChecksContext.Check("Mod 行绑定 Steam 按钮", modTemplate.Contains("OnModOpenSteamClick", StringComparison.Ordinal));
+        ChecksContext.Check("Mod 行绑定打开目录按钮", modTemplate.Contains("OnModOpenFolderClick", StringComparison.Ordinal));
+        ChecksContext.Check("结论行点名 Mod 时提供详情/浏览器跳转",
+            findingTemplate.Contains("OnFindingOpenDetailClick", StringComparison.Ordinal)
+            && findingTemplate.Contains("OnFindingOpenBrowserClick", StringComparison.Ordinal)
+            && findingTemplate.Contains("HasWorkshop", StringComparison.Ordinal));
+        ChecksContext.Check("代码后置用 SteamWorkshop 拼工坊地址",
+            codeBehind.Contains("SteamWorkshop.GetBrowserAddress", StringComparison.Ordinal)
+            && codeBehind.Contains("SteamWorkshop.GetSteamAddress", StringComparison.Ordinal));
+        ChecksContext.Check("代码后置抛出工坊详情导航请求",
+            codeBehind.Contains("WorkshopDetailNavigationRequest", StringComparison.Ordinal)
+            && codeBehind.Contains("DetailRequested?.Invoke", StringComparison.Ordinal));
+
+        var mainWindowCodeBehind = Read(root, Path.Combine("src", "PdxLauncher.App", "MainWindow.xaml.cs"));
+        ChecksContext.Check("MainWindow 接入崩溃页详情导航",
+            mainWindowCodeBehind.Contains("crashAnalysisPage.DetailRequested += OnWorkshopDetailRequested", StringComparison.Ordinal)
+            && mainWindowCodeBehind.Contains("_crashAnalysisPage.DetailRequested -= OnWorkshopDetailRequested", StringComparison.Ordinal));
+
+        ChecksContext.Check("两语言含兜底归属结论键",
+            zhTable.ContainsKey("CrashFindingModScriptErrorAttributedTitle")
+            && enTable.ContainsKey("CrashFindingModScriptErrorAttributedTitle"));
+        ChecksContext.Check("两语言含详情/浏览器/Steam 动作键",
+            zhTable.ContainsKey("CrashActionOpenDetail")
+            && enTable.ContainsKey("CrashActionOpenDetail")
+            && zhTable.ContainsKey("CrashActionOpenBrowser")
+            && enTable.ContainsKey("CrashActionOpenBrowser")
+            && zhTable.ContainsKey("CrashActionOpenSteam")
+            && enTable.ContainsKey("CrashActionOpenSteam"));
+
+        var analyzer = Read(root, Path.Combine("src", "PdxLauncher.Core", "CrashAnalysis", "GameCrashAnalyzer.cs"));
+        var signals = Read(root, Path.Combine("src", "PdxLauncher.Core", "CrashAnalysis", "CrashSignals.cs"));
+        ChecksContext.Check("归属覆盖所有进入聚合的错误块（ErrorSourceCounts）",
+            signals.Contains("ErrorSourceCounts", StringComparison.Ordinal)
+            && analyzer.Contains("signals.ErrorSourceCounts", StringComparison.Ordinal));
+        ChecksContext.Check("压缩包 Mod 按条目名归属",
+            analyzer.Contains("ArchiveContainsSource", StringComparison.Ordinal));
+        ChecksContext.Check("Mod 信息携带创意工坊编号",
+            Read(root, Path.Combine("src", "PdxLauncher.Core", "CrashAnalysis", "CrashAnalysisModels.cs"))
+                .Contains("SteamWorkshopId", StringComparison.Ordinal));
     }
 
     // ------------------------------------------------------------ 行为 fixture
@@ -318,6 +366,120 @@ public static class CrashAnalysisChecks
 
             var top = report.Findings.FirstOrDefault();
             ChecksContext.Check("首条结论是脚本错误", top?.Code == CrashFindingCode.ModScriptErrorsNearCrash);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    /// <summary>
+    /// 不命中 11 类硬编码短语的通用报错也要归属到 Mod：目录 mod、数字工坊目录、zip 压缩包
+    /// 三种来源一起覆盖。
+    /// </summary>
+    private static void CheckGenericErrorAttribution(IFileSystem fs)
+    {
+        var root = CreateTempRoot("pdxnext-crash-generic-error");
+        try
+        {
+            var dataDir = Path.Combine(root, "game-data");
+            var logsDir = Path.Combine(dataDir, "logs");
+            var workshopRoot = Path.Combine(root, "steamapps", "workshop", "content", "529340");
+            var numericMod = Path.Combine(workshopRoot, "2882576273");
+            var zipModPath = Path.Combine(workshopRoot, "3123456789.zip");
+            fs.EnsureDirectory(Path.Combine(numericMod, "common", "scripted_effects"));
+            fs.EnsureDirectory(Path.Combine(numericMod, ".metadata"));
+            fs.WriteAllTextAtomic(
+                Path.Combine(numericMod, "common", "scripted_effects", "custom_effect.txt"),
+                "x");
+            fs.WriteAllTextAtomic(
+                Path.Combine(numericMod, ".metadata", "metadata.json"),
+                "{\"name\":\"Workshop Numeric Mod\",\"version\":\"1.0\",\"supported_game_version\":\"1.15.*\",\"id\":\"not-a-number\"}");
+            CreateZipMod(zipModPath, ["common/scripted_effects/zip_only_effect.txt"]);
+
+            fs.EnsureDirectory(logsDir);
+            // 两行都是 IsErrorBlock（error/failed/missing）但不命中任何硬编码信号短语。
+            fs.WriteAllTextAtomic(
+                Path.Combine(logsDir, "error.log"),
+                """
+                [20:00:05][jomini_script_system.cpp:247]: Error: unknown trigger in common/scripted_effects/custom_effect.txt:12
+                [20:00:06][data_type_database.cpp:88]: Failed to load common/scripted_effects/zip_only_effect.txt: entry absent
+                """);
+
+            WriteLoadFile(fs, dataDir, [numericMod, zipModPath]);
+            var game = MakeGame(root, dataDir, Path.Combine(root, "mods"), Path.Combine(root, "game", "victoria3.exe"));
+            var logger = new SilentLogger();
+            var analyzer = new GameCrashAnalyzer(fs, new LoadFileWriter(fs, logger), logger, SystemClock.Instance);
+            var report = analyzer.AnalyzeAsync(game, launcherLogPath: null).GetAwaiter().GetResult();
+
+            ChecksContext.Equal("数字工坊目录解析出创意工坊 id",
+                "2882576273",
+                report.Mods.FirstOrDefault(mod => mod.Path == numericMod)?.SteamWorkshopId);
+            ChecksContext.Equal("数字工坊压缩包也解析出创意工坊 id",
+                "3123456789",
+                report.Mods.FirstOrDefault(mod => mod.Path == zipModPath)?.SteamWorkshopId);
+            ChecksContext.Check("目录 mod 的通用报错归属到它",
+                report.Mods
+                    .First(mod => mod.Path == numericMod)
+                    .SourceHits.Contains("common/scripted_effects/custom_effect.txt", StringComparer.OrdinalIgnoreCase));
+            ChecksContext.Check("zip 压缩包按条目名归属通用报错",
+                report.Mods
+                    .First(mod => mod.Path == zipModPath)
+                    .SourceHits.Contains("common/scripted_effects/zip_only_effect.txt", StringComparer.OrdinalIgnoreCase));
+            ChecksContext.Check("通用报错的聚类带上 Mod 名",
+                report.Groups.Any(group => group.ModName == "Workshop Numeric Mod"));
+            var attributed = report.Findings.FirstOrDefault(f => f.Code == CrashFindingCode.ModScriptErrorAttributed);
+            ChecksContext.Check("产出「日志报错可定位到具体 Mod」兜底结论", attributed is not null);
+            ChecksContext.Check("兜底结论点名具体 Mod", attributed?.ModName is { Length: > 0 });
+            ChecksContext.Check("没有崩溃包时兜底结论不写成高危",
+                attributed?.Severity != CrashSeverity.Critical);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    /// <summary>两个启用 Mod 都含同一脚本文件时，归属要并列列出全部候选，而不是只报第一个。</summary>
+    private static void CheckSharedSourceAmbiguity(IFileSystem fs)
+    {
+        var root = CreateTempRoot("pdxnext-crash-shared-source");
+        try
+        {
+            var dataDir = Path.Combine(root, "game-data");
+            var logsDir = Path.Combine(dataDir, "logs");
+            var modA = Path.Combine(root, "mods", "shared-a");
+            var modB = Path.Combine(root, "mods", "shared-b");
+            foreach (var (mod, name) in new[] { (modA, "Shared A"), (modB, "Shared B") })
+            {
+                fs.EnsureDirectory(Path.Combine(mod, "common", "events"));
+                fs.EnsureDirectory(Path.Combine(mod, ".metadata"));
+                fs.WriteAllTextAtomic(Path.Combine(mod, "common", "events", "shared.txt"), "x");
+                fs.WriteAllTextAtomic(
+                    Path.Combine(mod, ".metadata", "metadata.json"),
+                    "{\"name\":\"" + name + "\",\"version\":\"1.0\",\"supported_game_version\":\"1.15.*\"}");
+            }
+
+            fs.EnsureDirectory(logsDir);
+            fs.WriteAllTextAtomic(
+                Path.Combine(logsDir, "error.log"),
+                "[20:00:05][jomini_event.cpp:10]: Error: bad entry in common/events/shared.txt:5\n");
+
+            WriteLoadFile(fs, dataDir, [modA, modB]);
+            var game = MakeGame(root, dataDir, Path.Combine(root, "mods"), Path.Combine(root, "game", "victoria3.exe"));
+            var logger = new SilentLogger();
+            var analyzer = new GameCrashAnalyzer(fs, new LoadFileWriter(fs, logger), logger, SystemClock.Instance);
+            var report = analyzer.AnalyzeAsync(game, launcherLogPath: null).GetAwaiter().GetResult();
+
+            ChecksContext.Check("两个 Mod 都记录了同一来源命中",
+                report.Mods.First(m => m.Path == modA).SourceHits.Contains("common/events/shared.txt", StringComparer.OrdinalIgnoreCase)
+                && report.Mods.First(m => m.Path == modB).SourceHits.Contains("common/events/shared.txt", StringComparer.OrdinalIgnoreCase));
+            var group = report.Groups.FirstOrDefault(g => g.SourcePath == "common/events/shared.txt");
+            ChecksContext.Check("聚类 Mod 名并列列出全部候选",
+                group?.ModName is { } gn && gn.Contains("Shared A", StringComparison.Ordinal) && gn.Contains("Shared B", StringComparison.Ordinal));
+            var attributed = report.Findings.FirstOrDefault(f => f.Code == CrashFindingCode.ModScriptErrorAttributed);
+            ChecksContext.Check("兜底结论并列列出全部候选",
+                attributed?.ModName is { } mn && mn.Contains("Shared A", StringComparison.Ordinal) && mn.Contains("Shared B", StringComparison.Ordinal));
         }
         finally
         {
@@ -463,6 +625,17 @@ public static class CrashAnalysisChecks
             [20:55:29][game_object_locators.cpp:433]: map object locator "wood" is incomplete.
             [20:55:29][coastal_graphics.cpp:65]: Cannot find a port node for harbor in 'STATE_SARGASSO_SEA' (727)
             """);
+    }
+
+    /// <summary>建一个只含条目名的 zip mod fixture（空内容即可，归属只看条目名）。</summary>
+    private static void CreateZipMod(string zipPath, IReadOnlyList<string> entryNames)
+    {
+        using var stream = new FileStream(zipPath, FileMode.CreateNew);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
+        foreach (string name in entryNames)
+        {
+            zip.CreateEntry(name);
+        }
     }
 
     private static void WriteLoadFile(IFileSystem fs, string dataDir, IReadOnlyList<string> modPaths)

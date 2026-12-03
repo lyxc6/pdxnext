@@ -104,8 +104,8 @@
 
 ## 3. 仓库事实
 
-- WinUI 3（Windows App SDK）+ .NET 10，自包含 x64；**不是** WPF。
-- Release 产物：`src\PdxLauncher.App\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\PdxLauncher.App.exe`
+- WinUI 3（Windows App SDK）+ .NET 11，自包含 x64；**不是** WPF。
+- Release 产物：`src\PdxLauncher.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\PdxLauncher.App.exe`
 - 数据目录：`<exe 目录>\data`；日志：`<exe 目录>\data\logs\pdxnext.log`
 - 构建必须 `-m:1`，否则 App 项目会 0 错 0 警告地静默失败。
 

@@ -269,6 +269,38 @@ public static class CrashRules
                     maxLines: 4)));
         }
 
+        // 通用归属：日志报错按脚本路径定位到具体 Mod（不限错误类型）。已被专用结论点名过的
+        // Mod 不再重复；这是兜底，保证「疑似对象」始终能给出具体 Mod。
+        var attributed = FindAttributedMod(mods, signals, findings);
+        if (attributed is { } suspect)
+        {
+            DateTimeOffset? lastAttributed = null;
+            foreach (var block in signals.Blocks)
+            {
+                if (block.Time is { } time
+                    && block.Text.Contains(suspect.Source, StringComparison.OrdinalIgnoreCase)
+                    && (lastAttributed is null || time > lastAttributed))
+                {
+                    lastAttributed = time;
+                }
+            }
+
+            bool nearCrash = latest?.Timestamp is { } attributionCrashTime
+                && lastAttributed is { } lastAttributedError
+                && attributionCrashTime - lastAttributedError >= TimeSpan.Zero
+                && attributionCrashTime - lastAttributedError <= NearCrashWindow;
+
+            findings.Add(new CrashFinding(
+                CrashFindingCode.ModScriptErrorAttributed,
+                nearCrash ? CrashSeverity.Critical : latest is not null ? CrashSeverity.Warning : CrashSeverity.Info,
+                suspect.Count,
+                ModName: DescribeModsSharing(mods, suspect.Source, suspect.Mod.DisplayName),
+                SourcePath: suspect.Source,
+                Evidence: signals.FindEvidence(
+                    block => block.Text.Contains(suspect.Source, StringComparison.OrdinalIgnoreCase),
+                    maxLines: 4)));
+        }
+
         if (latest is not null && startupDuration is { } duration && duration >= TimeSpan.Zero && duration <= StartupWindow)
         {
             findings.Add(new CrashFinding(
@@ -365,6 +397,82 @@ public static class CrashRules
                 .ThenBy(static pair => pair.Key, StringComparer.Ordinal)
                 .First()
                 .Key;
+
+    private sealed record AttributedMod(CrashModInfo Mod, int Count, string Source);
+
+    /// <summary>
+    /// 按 Mod 聚合日志报错的来源命中：取报错最多且未被专用结论点名过的 Mod。
+    /// 只把带 <c>SourcePath</c> 的结论算作「已点名」——版本不匹配这类结论没有定位含义。
+    /// 没有任何命中时返回 null。
+    /// </summary>
+    private static AttributedMod? FindAttributedMod(
+        IReadOnlyList<CrashModInfo> mods,
+        CrashSignals signals,
+        IReadOnlyList<CrashFinding> findings)
+    {
+        if (signals.ErrorSourceCounts.Count == 0)
+        {
+            return null;
+        }
+
+        var named = findings
+            .Where(static finding => !string.IsNullOrWhiteSpace(finding.ModName)
+                && !string.IsNullOrWhiteSpace(finding.SourcePath))
+            .Select(static finding => finding.ModName!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        AttributedMod? best = null;
+        foreach (var mod in mods)
+        {
+            if (named.Contains(mod.DisplayName))
+            {
+                continue;
+            }
+
+            int total = 0;
+            int topCount = 0;
+            string topSource = string.Empty;
+            foreach (string hit in mod.SourceHits)
+            {
+                if (!signals.ErrorSourceCounts.TryGetValue(hit, out int hits))
+                {
+                    continue;
+                }
+
+                total += hits;
+                if (topSource.Length == 0 || hits > topCount)
+                {
+                    topCount = hits;
+                    topSource = hit;
+                }
+            }
+
+            if (total > (best?.Count ?? 0))
+            {
+                best = new AttributedMod(mod, total, topSource);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// 同一脚本同时存在于多个启用 Mod 时，列出全部候选（按名排序、去重），
+    /// 让结论明确「这几个 Mod 都含该文件」而不是只报一个；只有一个时退回单名。
+    /// </summary>
+    private static string DescribeModsSharing(
+        IReadOnlyList<CrashModInfo> mods,
+        string source,
+        string fallback)
+    {
+        var names = mods
+            .Where(mod => mod.SourceHits.Contains(source, StringComparer.OrdinalIgnoreCase))
+            .Select(mod => mod.DisplayName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static name => name, StringComparer.Ordinal)
+            .ToList();
+        return names.Count > 0 ? string.Join(" / ", names) : fallback;
+    }
 
     private static string? FindSourceForPhrase(CrashSignals signals, string phrase)
     {

@@ -111,7 +111,13 @@ if ($TargetPid -eq 0) {
         Write-Host "复用已存活实例 PID: $TargetPid" -ForegroundColor Cyan
     } else {
         Write-Host "正在启动目标应用: $ExePath" -ForegroundColor Cyan
-        Start-Process -FilePath $ExePath | Out-Null
+        # CreateProcess（UseShellExecute = $false）：未签名 exe 在 worktree / Low IL 目录里
+        # 走 ShellExecute 会弹「打开文件 - 安全警告」并让测量卡住。
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $ExePath
+        $psi.UseShellExecute = $false
+        $psi.WorkingDirectory = Split-Path -Parent $ExePath
+        [System.Diagnostics.Process]::Start($psi) | Out-Null
 
         $waitOutput = & pwsh -NoProfile -ExecutionPolicy Bypass -File $procHelper -Action wait -Exe $ExePath -TimeoutSeconds 15
         foreach ($line in $waitOutput) {

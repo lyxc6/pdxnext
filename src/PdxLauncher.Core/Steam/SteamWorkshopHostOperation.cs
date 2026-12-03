@@ -85,7 +85,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
     private GetSubscribedItemsFn? _getSubscribedItems;
     private GetItemInstallInfoFn? _getItemInstallInfo;
     private GetItemDownloadInfoFn? _getItemDownloadInfo;
-    private DownloadItemFn? _downloadItem;
     private SetItemsDisabledLocallyFn? _setItemsDisabledLocally;
     private GetHSteamPipeFn? _getHSteamPipe;
     private ManualDispatchInitFn? _manualDispatchInit;
@@ -252,7 +251,7 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
     }
 
     /// <summary>
-    /// 对一批工坊条目执行同一个动作：只读状态 / 触发下载 / 本地禁用 / 解除本地禁用。
+    /// 对一批工坊条目执行同一个动作：只读状态 / 本地禁用 / 解除本地禁用。
     /// <para>只读动作不会改变任何 Steam 状态，写动作由调用方先用设置开关拦住。</para>
     /// </summary>
     /// <param name="request">动作与条目 id 列表。</param>
@@ -283,11 +282,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
         var needsWrite = !string.Equals(op, WorkshopBatchOps.State, StringComparison.Ordinal);
         if (needsWrite)
         {
-            if (op == WorkshopBatchOps.Download && _downloadItem is null)
-            {
-                return WorkshopBatchResult.Fail(op, "steam_api64.dll 缺少 DownloadItem 导出");
-            }
-
             if ((op == WorkshopBatchOps.Disable || op == WorkshopBatchOps.Enable) && _setItemsDisabledLocally is null)
             {
                 return WorkshopBatchResult.Fail(op, "steam_api64.dll 缺少 SetItemsDisabledLocally 导出");
@@ -302,7 +296,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
             {
                 var applied = op switch
                 {
-                    WorkshopBatchOps.Download => _downloadItem!(_ugc, id, true),
                     WorkshopBatchOps.Disable => _setItemsDisabledLocally!(_ugc, new[] { id }, 1, true),
                     WorkshopBatchOps.Enable => _setItemsDisabledLocally!(_ugc, new[] { id }, 1, false),
                     _ => true,
@@ -1185,8 +1178,7 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
         _getSubscribedItems = Bind<GetSubscribedItemsFn>("SteamAPI_ISteamUGC_GetSubscribedItems");
         _getItemInstallInfo = Bind<GetItemInstallInfoFn>("SteamAPI_ISteamUGC_GetItemInstallInfo");
         _getItemDownloadInfo = Bind<GetItemDownloadInfoFn>("SteamAPI_ISteamUGC_GetItemDownloadInfo");
-        _downloadItem = Bind<DownloadItemFn>("SteamAPI_ISteamUGC_DownloadItem");
-        _setItemsDisabledLocally = Bind<SetItemsDisabledLocallyFn>("SteamAPI_ISteamUGC_SetItemsDisabledLocally");
+                _setItemsDisabledLocally = Bind<SetItemsDisabledLocallyFn>("SteamAPI_ISteamUGC_SetItemsDisabledLocally");
         _getHSteamPipe = Bind<GetHSteamPipeFn>("SteamAPI_GetHSteamPipe");
         _manualDispatchInit = Bind<ManualDispatchInitFn>("SteamAPI_ManualDispatch_Init");
         _manualDispatchRunFrame = Bind<ManualDispatchRunFrameFn>("SteamAPI_ManualDispatch_RunFrame");
@@ -1613,7 +1605,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
         {
             WorkshopBatchOps.Disable => state.IsDisabledLocally == true,
             WorkshopBatchOps.Enable => state.IsDisabledLocally == false,
-            WorkshopBatchOps.Download => state.IsDownloading == true || state.IsInstalled == true,
             _ => true,
         };
     }
@@ -1776,10 +1767,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
         ulong publishedFileId,
         out ulong bytesDownloaded,
         out ulong bytesTotal);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    [return: MarshalAs(UnmanagedType.I1)]
-    private delegate bool DownloadItemFn(IntPtr ugc, ulong publishedFileId, [MarshalAs(UnmanagedType.I1)] bool highPriority);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]

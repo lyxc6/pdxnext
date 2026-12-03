@@ -51,7 +51,7 @@ public static class SteamHostProtocolChecks
         var lone = new[] { SteamHostProtocol.VerbArgument };
         Assert(!SteamHostProtocol.IsHostInvocation(lone), "只有 --steam-host 没有动词不算宿主调用");
 
-        // 动词表后来又多了三组：workshop-subscribed（整库订阅列表）+ workshop-batch（批量下载/本地禁用），
+        // 动词表后来又多了三组：workshop-subscribed（整库订阅列表）+ workshop-batch（批量状态/本地禁用），
         // 以及 workshop-mine / workshop-mine-detail（读「我自己发布的条目」）；
         // 成就读取（achievements）排在 probe 之后，是第一个「只读且要等回调」的动词；
         // 导出探测（api-check）紧跟 achievements，供成就数据源在启动宿主前筛掉会崩的 DLL；

@@ -92,7 +92,13 @@ for ($i = 1; $i -le $Runs; $i++) {
     }
     $offset = if (Test-Path -LiteralPath $logPath) { (Get-Item -LiteralPath $logPath).Length } else { 0 }
 
-    $proc = Start-Process -FilePath $ExePath -WorkingDirectory $exeDir -PassThru
+    # CreateProcess（UseShellExecute = $false）：未签名 exe 在 worktree / Low IL 目录里
+    # 走 ShellExecute 会弹「打开文件 - 安全警告」并让测量卡住。
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $ExePath
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = $exeDir
+    $proc = [System.Diagnostics.Process]::Start($psi)
     $values = Get-FirstFrameValues -StartOffset $offset -Timeout $TimeoutSeconds
     if ($null -eq $values) {
         Write-Host ("run {0}: timeout, no first-frame line" -f $i) -ForegroundColor Yellow

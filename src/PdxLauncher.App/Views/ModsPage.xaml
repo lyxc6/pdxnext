@@ -53,6 +53,16 @@
                             Click="OnRowOpenSteamClick"
                             AutomationProperties.AutomationId="{x:Bind OpenSteamMenuAutomationId, Mode=OneTime}" />
                         <MenuFlyoutItem
+                            Text="{x:Bind RowMenuOpenDetailText, Mode=OneWay}"
+                            IsEnabled="{x:Bind HasWorkshopDetail, Mode=OneTime}"
+                            Click="OnOpenDetailClick"
+                            AutomationProperties.AutomationId="{x:Bind OpenDetailMenuAutomationId, Mode=OneTime}" />
+                        <MenuFlyoutItem
+                            Text="{x:Bind L.ModlibOpenBrowser, Mode=OneWay}"
+                            IsEnabled="{x:Bind HasWorkshopPage, Mode=OneTime}"
+                            Click="OnOpenBrowserClick"
+                            AutomationProperties.AutomationId="{x:Bind OpenBrowserMenuAutomationId, Mode=OneTime}" />
+                        <MenuFlyoutItem
                             Text="{x:Bind RowMenuCopyIdText, Mode=OneWay}"
                             IsEnabled="{x:Bind CanMove, Mode=OneWay}"
                             Click="OnRowCopyIdClick"
@@ -241,6 +251,16 @@
                      菜单打开时按 ViewModel 状态在 code-behind 里统一设 IsEnabled。 -->
                 <Grid.ContextFlyout>
                     <MenuFlyout Opening="OnTranslationMenuOpening">
+                        <MenuFlyoutItem
+                            Text="{x:Bind WorkshopDetailText, Mode=OneWay}"
+                            IsEnabled="{x:Bind HasWorkshopDetail, Mode=OneTime}"
+                            Click="OnCandidateOpenDetailClick"
+                            AutomationProperties.AutomationId="{x:Bind OpenDetailMenuAutomationId, Mode=OneTime}" />
+                        <MenuFlyoutItem
+                            Text="{x:Bind L.ModlibOpenBrowser, Mode=OneWay}"
+                            IsEnabled="{x:Bind HasWorkshopPage, Mode=OneTime}"
+                            Click="OnCandidateOpenBrowserClick"
+                            AutomationProperties.AutomationId="{x:Bind OpenBrowserMenuAutomationId, Mode=OneTime}" />
                         <MenuFlyoutItem
                             Text="{x:Bind L.CommonTranslationRetry, Mode=OneWay}"
                             Click="OnTranslationRetryClick"

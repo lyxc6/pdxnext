@@ -60,7 +60,7 @@ public static class WorkshopToLocalUiChecks
         return ChecksContext.Failures - before;
     }
 
-    /// <summary>(a) Mod 库页行菜单：六项行操作在「刷新页面」之前，转本地项夹在刷新与翻译之间，四项属性齐全且 Opening 仍在。</summary>
+    /// <summary>(a) Mod 库页行菜单：四项行操作在「刷新页面」之前，转本地项夹在刷新与翻译之间，四项属性齐全且 Opening 仍在。</summary>
     private static void CheckModLibraryMenu(string xaml)
     {
         var start = xaml.IndexOf("menuModLibraryPageRefresh", StringComparison.Ordinal);
@@ -85,8 +85,6 @@ public static class WorkshopToLocalUiChecks
             ("menuModLibraryOpenFolder", "L.ModlibOpenFolder", "HasLocalContent", "OnOpenFolderClick"),
             ("menuModLibraryOpenSteam", "L.ModlibOpenSteam", "HasWorkshopPage", "OnOpenSteamClick"),
             ("menuModLibraryOpenBrowser", "L.ModlibOpenBrowser", "HasWorkshopPage", "OnOpenBrowserClick"),
-            ("menuModLibrarySteamDownload", "L.ModlibSteamDownloadName", "CanTriggerSteamDownload", "OnSteamDownloadClick"),
-            ("menuModLibrarySteamDisable", "SteamDisableActionText", "HasWorkshopPage", "OnSteamDisableClick"),
         };
         foreach (var (automationId, text, enabled, click) in actions)
         {
@@ -100,8 +98,8 @@ public static class WorkshopToLocalUiChecks
         }
 
         ChecksContext.Equal(
-            "Mod 库右键: 行操作含快速添加与原有六项",
-            7,
+            "Mod 库右键: 行操作含快速添加与原有四项",
+            5,
             CountOccurrences(rowActions, "<MenuFlyoutItem"));
         ChecksContext.Check(
             "Mod 库右键: 快速添加位于原有行操作之前",
@@ -109,14 +107,14 @@ public static class WorkshopToLocalUiChecks
                 && rowActions.IndexOf("menuModLibraryAddToActivePlaySet", StringComparison.Ordinal)
                     < rowActions.IndexOf("menuModLibraryOpenDetail", StringComparison.Ordinal));
         ChecksContext.Check(
-            "Mod 库右键: 原有六项行操作按截图顺序排列",
+            "Mod 库右键: 原有四项行操作按截图顺序排列",
             actions
                 .Select(action => rowActions.IndexOf(action.Item1, StringComparison.Ordinal))
                 .Aggregate(
                     -1,
                     (previous, current) => current > previous ? current : -1) >= 0);
         ChecksContext.Check(
-            "Mod 库右键: 六项行操作后有分隔符与页面级动作隔开",
+            "Mod 库右键: 四项行操作后有分隔符与页面级动作隔开",
             rowActionsEnd > rowActionsStart
                 && xaml.IndexOf("menuModLibraryPageRefresh", rowActionsEnd, StringComparison.Ordinal) > rowActionsEnd);
 
@@ -141,7 +139,7 @@ public static class WorkshopToLocalUiChecks
             CountOccurrences(menu, "<MenuFlyoutSeparator />") >= 1);
     }
 
-    /// <summary>(d) 播放集页：PlaysetModRowTemplate 含新项，候选行模板本次不改、仍不含本项。</summary>
+    /// <summary>(d) 播放集页：PlaysetModRowTemplate 含新项，候选行模板仍不含转本地项。</summary>
     private static void CheckModsMenu(string xaml)
     {
         var playset = SliceTemplate(xaml, "PlaysetModRowTemplate");

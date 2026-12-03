@@ -48,6 +48,7 @@ exit /b 0
 :argsdone
 set "EXE=src\PdxLauncher.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\PdxLauncher.App.exe"
 if /i "%CONFIG%"=="Debug" set "EXE=src\PdxLauncher.App\bin\x64\Debug\net11.0-windows10.0.26100.0\win-x64\PdxLauncher.App.exe"
+set "EXEABS=%ROOT%%EXE%"
 
 echo ============================================
 call "%ROOT%scripts\msg.cmd" S_TITLE
@@ -115,7 +116,15 @@ if not exist "%EXE%" (
 echo.
 call "%ROOT%scripts\msg.cmd" S_STARTING
 call "%ROOT%scripts\msg.cmd" S_EXE "%ROOT%%EXE%"
-start "" "%ROOT%%EXE%"
+rem Launch via CreateProcess (UseShellExecute = $false) instead of `start ""`.
+rem An unsigned exe in a Low IL directory would otherwise raise the
+rem "Open File - Security Warning" publisher prompt.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\pdx-app-process.ps1" -Action start -Exe "%EXEABS%" >nul 2>nul
+if errorlevel 1 (
+    call "%ROOT%scripts\msg.cmd" S_STARTFAIL
+    call :fail
+    exit /b 1
+)
 exit /b 0
 
 rem ---------------------------------------------------------------------------

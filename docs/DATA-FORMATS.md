@@ -792,7 +792,7 @@ PdxLauncher.App.exe --steam-host workshop-batch --api <dll> --appid <appId> --re
 PdxLauncher.App.exe --steam-host workshop-state --api <dll> --appid <appId> --fileid <id>
 ```
 
-`workshop-batch` 的 `--request` 是 `WorkshopBatchRequest(Op, Ids, Flag)` 的 camelCase JSON 再 base64：`Op` ∈ `state` / `download` / `disable` / `enable`（`WorkshopBatchOps`），`Ids` 最多 512 条。
+`workshop-batch` 的 `--request` 是 `WorkshopBatchRequest(Op, Ids, Flag)` 的 camelCase JSON 再 base64：`Op` ∈ `state` / `disable` / `enable`（`WorkshopBatchOps`），`Ids` 最多 512 条。
 
 | 用的导出 | 拿到的信息 |
 | --- | --- |
@@ -800,14 +800,13 @@ PdxLauncher.App.exe --steam-host workshop-state --api <dll> --appid <appId> --fi
 | `GetItemState` | `EItemState` 位：Subscribed(1) / Installed(4) / NeedsUpdate(8) / Downloading(16) / DownloadPending(32) / DisabledLocally(64) |
 | `GetItemInstallInfo` | 磁盘占用、安装目录名、安装时间 |
 | `GetItemDownloadInfo` | 已下载 / 总字节（算得出百分比） |
-| `DownloadItem(id, true)` | 主动让 Steam 开始下载（高优先级） |
 | `SetItemsDisabledLocally(ids, n, bool)` | 工坊层的「订阅但本地禁用」，和退订是两件事 |
 
 位映射只在 `src/PdxLauncher.Core/Steam/WorkshopItemStateBits.cs` 一处，产出 `WorkshopInstallState`（`IsSubscribed` / `IsInstalled` / `IsDownloading` / `NeedsUpdate` / `IsDisabledLocally` / `IsDownloadPending` / `SizeOnDisk` / `Folder` / `BytesDownloaded` / `BytesTotal`）。
 
 **`GetItemState` 返回 0 不能当成「确定没订阅」**：子进程刚 Init、Steam 还没把订阅集合同步过来时也会是 0。所以 `ReadStateDetail` 在 `raw == 0` 时返回 `WorkshopInstallState.Unknown`（null ≠ false），只有订阅动作确认（`ReadStateForConfirm`）才把 0 当「确实没订阅」。前端的未知态由 `WorkshopStateText.Resolve` 映射成不显示徽标。
 
-**缓存**：`src/PdxLauncher.Core/Online/WorkshopStateCache.cs`，内存、TTL 60 秒、按 appId 分桶，不落盘（状态变化太快，落盘没意义且要处理失效）。Mod 库页与创意工坊列表页共用 `src/PdxLauncher.App/Services/WorkshopStateReader.cs` 的「缓存 → 子进程 → 失败退旧快照」三段逻辑；列表页把状态填入 `WorkshopRowViewModel.SteamState`，界面只在缓存过期时才起一次子进程。行内「下载 / 本地禁用」成功、以及详情页改订阅后都会立刻 `Invalidate` 再重载，避免返回列表时看到最长 60 秒的旧徽标。
+**缓存**：`src/PdxLauncher.Core/Online/WorkshopStateCache.cs`，内存、TTL 60 秒、按 appId 分桶，不落盘（状态变化太快，落盘没意义且要处理失效）。Mod 库页与创意工坊列表页共用 `src/PdxLauncher.App/Services/WorkshopStateReader.cs` 的「缓存 → 子进程 → 失败退旧快照」三段逻辑；列表页把状态填入 `WorkshopRowViewModel.SteamState`，界面只在缓存过期时才起一次子进程。详情页改订阅后都会立刻 `Invalidate` 再重载，避免返回列表时看到最长 60 秒的旧徽标。
 
 **字节数怎么展示**：`GetItemDownloadInfo` 的 `BytesDownloaded` / `BytesTotal` 经 `WorkshopStateText.Resolve` 一并带回（`WorkshopStateBadgeInfo`），文案由 App 侧 `SteamStateBadgeFormatter` 用 `ModSizeText` 格式化——徽标显示「Steam 下载中 42% · 1.2GB/4.5GB」，详情页显示「下载中 42% · 已下载 1.2GB / 4.5GB」。总量为 0（Steam 还没给出）时退回只有百分比的短文案，排队中（`DownloadPending`）本身没有字节数，只显示「排队中」。
 
@@ -1303,7 +1302,10 @@ Victoria 3 **无法加载任何路径里含非 ASCII 字符的 mod**（Vic3 wiki
 
 - 启用列表来自 `content_load.json` / `dlc_load.json`（通过 `ILoadFileWriter.ReadAsync`）；没有加载文件的 EU5/CS2 退回枚举 `ModDir`，启用状态标为未知。
 - Mod 名称来自 `<mod>\.metadata\metadata.json` 的 `name`；版本与支持游戏版本取 `version` / `supported_game_version`。
-- 日志里的 `common/...` 路径会在每个启用 Mod 目录下做同名文件存在性检查，命中即归到该 Mod；压缩包 Mod 无法逐文件检查。
+- 日志里的 `common/...` 路径会在每个启用 Mod 目录下做同名文件存在性检查，命中即归到该 Mod。来源收集覆盖**所有**进入聚合的错误块（`CrashSignals.ErrorSourceCounts`），不限错误措辞——专用结论（`Script system error` 等 11 类短语）之外的一般报错也能归属，兜底结论 `ModScriptErrorAttributed`（「日志报错可定位到具体 Mod」）在专用结论没点名同一 Mod 时给出。
+- 压缩包 Mod（`.zip`）按 zip 条目名匹配（含一层外壳目录的尾部匹配），同样只读。
+- 同一脚本路径同时存在于多个启用 Mod 时，不早停取第一个，而是记录全部命中并列出全部候选 Mod（如「A / B」），避免把覆盖同一文件的错误判给错误的 Mod。
+- `CrashModInfo.SteamWorkshopId` 取工坊目录名（`workshop\content\<appid>\<id>` 且纯数字），其次取 metadata.json 里本身是纯数字的 `id`；本地 mod 目录名不拿来编造工坊 ID。UI 的 Mod 行与结论行据此提供详情 / 浏览器 / Steam / 打开目录跳转。
 - Victoria 3 另按 `GamePathRules.RequiresAsciiPaths` 检查非 ASCII 路径。
 
 ### 22.4 本次游戏报错统计

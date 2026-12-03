@@ -358,14 +358,23 @@
   <data name="CrashActionOpenBundle" xml:space="preserve">
     <value>Open folder</value>
   </data>
+  <data name="CrashActionOpenBrowser" xml:space="preserve">
+    <value>Open in browser</value>
+  </data>
   <data name="CrashActionOpenCrash" xml:space="preserve">
     <value>Open crash folder</value>
+  </data>
+  <data name="CrashActionOpenDetail" xml:space="preserve">
+    <value>Details</value>
   </data>
   <data name="CrashActionOpenFailed" xml:space="preserve">
     <value>Failed to open the folder: {0}</value>
   </data>
   <data name="CrashActionOpenLogs" xml:space="preserve">
     <value>Open log folder</value>
+  </data>
+  <data name="CrashActionOpenSteam" xml:space="preserve">
+    <value>Open in Steam</value>
   </data>
   <data name="CrashActionRefresh" xml:space="preserve">
     <value>Analyze again</value>
@@ -519,6 +528,15 @@
   </data>
   <data name="CrashFindingModLabel" xml:space="preserve">
     <value>Mod: {0}</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedDetail" xml:space="preserve">
+    <value>{0} log error(s) point to files shipped by the mod "{1}" (most frequent source: {2}). Being close in time means strong correlation, not proof of the direct cause.</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedFix" xml:space="preserve">
+    <value>Update or temporarily disable the mod, then check whether the errors disappear; if they do, it is almost certainly the one.</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedTitle" xml:space="preserve">
+    <value>Log errors are attributed to a specific mod</value>
   </data>
   <data name="CrashFindingModScriptErrorsNearCrashDetail" xml:space="preserve">
     <value>The last script error appeared {0} s before the crash; {1} record(s) were found in total, most frequently from {2}. Being close in time means strong correlation, not proof of the direct cause.</value>
@@ -1984,21 +2002,6 @@
   <data name="ModlibStatusOpenedSteam" xml:space="preserve">
     <value>Opened {0} in Steam</value>
   </data>
-  <data name="ModlibSteamActionFailed" xml:space="preserve">
-    <value>Steam action failed: {0}</value>
-  </data>
-  <data name="ModlibSteamDisableName" xml:space="preserve">
-    <value>Disable in Steam</value>
-  </data>
-  <data name="ModlibSteamDownloadName" xml:space="preserve">
-    <value>Download via Steam</value>
-  </data>
-  <data name="ModlibSteamDownloadRequested" xml:space="preserve">
-    <value>Asked Steam to download: {0}</value>
-  </data>
-  <data name="ModlibSteamEnableName" xml:space="preserve">
-    <value>Enable in Steam</value>
-  </data>
   <data name="ModlibSteamStateDisabled" xml:space="preserve">
     <value>Disabled in Steam</value>
   </data>
@@ -2022,9 +2025,6 @@
   </data>
   <data name="ModlibSteamStateUpdateNeeded" xml:space="preserve">
     <value>Update available</value>
-  </data>
-  <data name="ModlibSteamWriteDisabled" xml:space="preserve">
-    <value>Write access is off: turn on "Steam Workshop direct access" in Settings to download or disable via Steam.</value>
   </data>
   <data name="ModlibSubscribedOn" xml:space="preserve">
     <value>Subscribed {0}</value>
@@ -2105,7 +2105,7 @@
     <value>Search Addable Mods</value>
   </data>
   <data name="ModsAddPageSearchPlaceholder" xml:space="preserve">
-    <value>Search mod name / registry ID</value>
+    <value>Search mod name / registry ID / workshop ID</value>
   </data>
   <data name="ModsAddPageSelectedCount" xml:space="preserve">
     <value>{0} mods selected</value>
@@ -2759,7 +2759,7 @@
     <value>Rename Play Set</value>
   </data>
   <data name="ModsToolbarSearchPlaceholder" xml:space="preserve">
-    <value>Search mods in this play set</value>
+    <value>Search mods in this play set by name / registry ID / workshop ID</value>
   </data>
   <data name="ModsTranslateUnavailable" xml:space="preserve">
     <value>Translation returned nothing: {0}. Use Settings &gt; Translation &gt; Test translation to check engines.</value>
@@ -3977,13 +3977,13 @@ Continue?</value>
     <value>Left pane shown</value>
   </data>
   <data name="SettingsInterfacePageVeil" xml:space="preserve">
-    <value>Page background veil</value>
+    <value>Background scrim</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>When off, content pages show the game background directly; high contrast always keeps the veil.</value>
+    <value>When off, content pages and the window background show the game art without any scrim; high contrast always keeps it.</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
-    <value>Page background veil</value>
+    <value>Background scrim</value>
   </data>
   <data name="SettingsAdvancedModEditorNav" xml:space="preserve">
     <value>Show Mod Editor menu entry</value>
@@ -4058,10 +4058,10 @@ Continue?</value>
     <value>Background layout set to "{0}" and applied immediately</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOff" xml:space="preserve">
-    <value>Page background veil turned off</value>
+    <value>Background scrim turned off</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOn" xml:space="preserve">
-    <value>Page background veil turned on</value>
+    <value>Background scrim turned on</value>
   </data>
   <data name="SettingsInterfaceStatusLanguage" xml:space="preserve">
     <value>Language switched to "{0}"; DLC descriptions use it from the next load</value>

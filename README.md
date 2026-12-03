@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="src/PdxLauncher.App/Assets/Square150x150Logo.scale-200.png" width="96" alt="PdxNext">
 </p>
 
@@ -49,7 +49,7 @@ PdxNext 是一个用 **WinUI 3 / .NET 11** 写的原生 Paradox 游戏启动器�
 本地 Mod 的全量视图：
 
 - 每行列出来源徽标、大小、订阅时间、mod 自己声明的支持版本，以及真实的 Steam 状态（已安装 / 有更新 / 下载中）。
-- 行内可直接打开工坊详情、本地目录或 Steam 页，也能让 Steam 下载、在本地禁用。
+- 行内可直接打开工坊详情、本地目录或 Steam 页。
 
 ### 创意工坊与 Mod 创建
 
@@ -141,7 +141,7 @@ start.cmd
 - 需要 .NET SDK 11 与 Windows 10/11 SDK；Windows App SDK 以自包含方式随包，无需单独安装。
 - 仓库的 `NuGet.config` 清空了默认源、按全离线构建，依赖必须已在本机 NuGet 缓存中，细节见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 - 产物在 `bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\`，**分发时要整个目录一起拷**，只拷 exe 会起不来。
-- 自检程序 `tests/PdxLauncher.Checks` 覆盖 207 个检查类；CI 见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+- 自检程序 `tests/PdxLauncher.Checks` 覆盖 209 个检查类；CI 见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
 
 ## 兼容性
 

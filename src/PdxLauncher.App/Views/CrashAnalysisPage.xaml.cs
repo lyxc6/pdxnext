@@ -7,6 +7,8 @@ using PdxLauncher.App.Localization;
 using PdxLauncher.App.Services;
 using PdxLauncher.App.ViewModels;
 using PdxLauncher.Core.Contracts;
+using PdxLauncher.Core.Online;
+using PdxLauncher.Core.Playsets;
 
 /// <summary>
 /// 「崩溃分析」页：诊断结论、崩溃记录、日志证据、启动链路。
@@ -35,6 +37,9 @@ public sealed partial class CrashAnalysisPage : Page
 
     /// <summary>XAML 里取界面文案的入口（切语言时由 Localizer 的属性变更驱动）。</summary>
     public Localizer L => Localizer.Instance;
+
+    /// <summary>Mod 行 / 结论行要求打开某条 mod 的详情子页（页面自己不持导航职责，外壳负责导航）。</summary>
+    public event EventHandler<WorkshopDetailNavigationRequest>? DetailRequested;
 
     // 左侧五个分区的序号，与 XAML 里 secOverview / secCrashes / secLogs / secLaunch / secSession 一致。
     private const int OverviewSectionIndex = 0;
@@ -227,6 +232,130 @@ public sealed partial class CrashAnalysisPage : Page
         if (sender is FrameworkElement { Tag: string path })
         {
             OpenFolder(path);
+        }
+    }
+
+    // ------------------------------------------------------------ Mod 跳转
+
+    private void OnModOpenDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashModRowViewModel row })
+        {
+            OpenWorkshopDetail(row.Name, row.SteamWorkshopId);
+        }
+    }
+
+    private void OnModOpenBrowserClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashModRowViewModel row })
+        {
+            OpenWorkshopInBrowser(row.Name, row.SteamWorkshopId);
+        }
+    }
+
+    private void OnModOpenSteamClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashModRowViewModel row })
+        {
+            OpenWorkshopInSteam(row.SteamWorkshopId);
+        }
+    }
+
+    private void OnModOpenFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashModRowViewModel row })
+        {
+            OpenFolder(row.Path);
+        }
+    }
+
+    private void OnFindingOpenDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashFindingRowViewModel row })
+        {
+            OpenWorkshopDetail(row.ModName, row.SteamWorkshopId);
+        }
+    }
+
+    private void OnFindingOpenBrowserClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CrashFindingRowViewModel row })
+        {
+            OpenWorkshopInBrowser(row.ModName, row.SteamWorkshopId);
+        }
+    }
+
+    /// <summary>软件内工坊详情：详情行的缺项由工坊信息缓存补，补不到就留空，到了详情页再联网填。</summary>
+    private void OpenWorkshopDetail(string? modName, string? workshopId)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(workshopId))
+            {
+                _viewModel.SetStatus(Keys.CrashActionOpenFailed, "-");
+                return;
+            }
+
+            var reference = new ModWorkshopRef(WorkshopSource.Steam, workshopId, null);
+            WorkshopInfoCacheEntry? cached = null;
+            if (AppServices.IsInitialized
+                && AppServices.WorkshopInfo.TryGet(WorkshopInfoCache.Key(reference.Source, reference.Id), out var entry))
+            {
+                cached = entry;
+            }
+
+            var detailRow = WorkshopRowViewModel.FromLibrary(
+                reference,
+                string.IsNullOrWhiteSpace(modName) ? workshopId : modName,
+                null,
+                null,
+                cached,
+                0);
+            DetailRequested?.Invoke(
+                this,
+                new WorkshopDetailNavigationRequest(detailRow, NavigationService.CrashAnalysisTag));
+        }
+        catch (Exception exception)
+        {
+            AppServices.Logger.Error("CrashAnalysisPage 打开 Mod 详情失败", exception);
+        }
+    }
+
+    private void OpenWorkshopInBrowser(string? modName, string? workshopId)
+    {
+        try
+        {
+            var address = SteamWorkshop.GetBrowserAddress(workshopId);
+            if (address is null)
+            {
+                _viewModel.SetStatus(Keys.CrashActionOpenFailed, workshopId ?? "-");
+                return;
+            }
+
+            ShellLauncher.TryOpenUrl(address, "CrashAnalysisPage 在浏览器中打开 Mod 工坊页");
+        }
+        catch (Exception exception)
+        {
+            AppServices.Logger.Error("CrashAnalysisPage 在浏览器中打开 Mod 失败", exception);
+        }
+    }
+
+    private void OpenWorkshopInSteam(string? workshopId)
+    {
+        try
+        {
+            var address = SteamWorkshop.GetSteamAddress(workshopId);
+            if (address is null)
+            {
+                _viewModel.SetStatus(Keys.CrashActionOpenFailed, workshopId ?? "-");
+                return;
+            }
+
+            ShellLauncher.TryOpenSteam(address, "CrashAnalysisPage 在 Steam 中打开 Mod 工坊页");
+        }
+        catch (Exception exception)
+        {
+            AppServices.Logger.Error("CrashAnalysisPage 在 Steam 中打开 Mod 失败", exception);
         }
     }
 

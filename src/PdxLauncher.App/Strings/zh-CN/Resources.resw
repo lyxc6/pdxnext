@@ -358,14 +358,23 @@
   <data name="CrashActionOpenBundle" xml:space="preserve">
     <value>打开目录</value>
   </data>
+  <data name="CrashActionOpenBrowser" xml:space="preserve">
+    <value>浏览器打开</value>
+  </data>
   <data name="CrashActionOpenCrash" xml:space="preserve">
     <value>打开崩溃目录</value>
+  </data>
+  <data name="CrashActionOpenDetail" xml:space="preserve">
+    <value>详情</value>
   </data>
   <data name="CrashActionOpenFailed" xml:space="preserve">
     <value>打开目录失败：{0}</value>
   </data>
   <data name="CrashActionOpenLogs" xml:space="preserve">
     <value>打开日志目录</value>
+  </data>
+  <data name="CrashActionOpenSteam" xml:space="preserve">
+    <value>Steam 打开</value>
   </data>
   <data name="CrashActionRefresh" xml:space="preserve">
     <value>重新分析</value>
@@ -519,6 +528,15 @@
   </data>
   <data name="CrashFindingModLabel" xml:space="preserve">
     <value>Mod：{0}</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedDetail" xml:space="preserve">
+    <value>日志里有 {0} 条报错的脚本路径来自 Mod「{1}」的文件（最集中的来源：{2}）。相邻时间只说明高度相关，不能单独证明它是直接原因。</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedFix" xml:space="preserve">
+    <value>先更新或临时禁用该 Mod，再验证报错是否消失；如果消失，基本可锁定它。</value>
+  </data>
+  <data name="CrashFindingModScriptErrorAttributedTitle" xml:space="preserve">
+    <value>日志报错可定位到具体 Mod</value>
   </data>
   <data name="CrashFindingModScriptErrorsNearCrashDetail" xml:space="preserve">
     <value>最近一条脚本错误出现在崩溃前 {0} 秒，共记录到 {1} 条；最集中的来源是 {2}。时间相邻只能说明高度相关，不能单独证明它是直接原因。</value>
@@ -1984,21 +2002,6 @@
   <data name="ModlibStatusOpenedSteam" xml:space="preserve">
     <value>已在 Steam 中打开 {0}</value>
   </data>
-  <data name="ModlibSteamActionFailed" xml:space="preserve">
-    <value>Steam 操作失败：{0}</value>
-  </data>
-  <data name="ModlibSteamDisableName" xml:space="preserve">
-    <value>在 Steam 中禁用</value>
-  </data>
-  <data name="ModlibSteamDownloadName" xml:space="preserve">
-    <value>让 Steam 下载</value>
-  </data>
-  <data name="ModlibSteamDownloadRequested" xml:space="preserve">
-    <value>已让 Steam 开始下载：{0}</value>
-  </data>
-  <data name="ModlibSteamEnableName" xml:space="preserve">
-    <value>在 Steam 中启用</value>
-  </data>
   <data name="ModlibSteamStateDisabled" xml:space="preserve">
     <value>Steam 本地已禁用</value>
   </data>
@@ -2022,9 +2025,6 @@
   </data>
   <data name="ModlibSteamStateUpdateNeeded" xml:space="preserve">
     <value>Steam 有更新</value>
-  </data>
-  <data name="ModlibSteamWriteDisabled" xml:space="preserve">
-    <value>写操作没打开：到设置里开启「Steam 工坊直连订阅」后才能让 Steam 下载或禁用。</value>
   </data>
   <data name="ModlibSubscribedOn" xml:space="preserve">
     <value>已订阅 {0}</value>
@@ -2105,7 +2105,7 @@
     <value>搜索可添加的 mod</value>
   </data>
   <data name="ModsAddPageSearchPlaceholder" xml:space="preserve">
-    <value>搜索 mod 名称 / 注册 ID</value>
+    <value>搜索 mod 名称 / 注册 ID / 工坊 ID</value>
   </data>
   <data name="ModsAddPageSelectedCount" xml:space="preserve">
     <value>已选 {0} 个 mod</value>
@@ -2759,7 +2759,7 @@
     <value>重命名播放集</value>
   </data>
   <data name="ModsToolbarSearchPlaceholder" xml:space="preserve">
-    <value>搜索播放集内的 mod</value>
+    <value>搜索播放集内的 mod 名称 / 注册 ID / 工坊 ID</value>
   </data>
   <data name="ModsTranslateUnavailable" xml:space="preserve">
     <value>翻译没有出结果：{0}。可在「设置 → 翻译」里点「测试翻译」查看各引擎状态。</value>
@@ -3977,13 +3977,13 @@
     <value>左栏已显示</value>
   </data>
   <data name="SettingsInterfacePageVeil" xml:space="preserve">
-    <value>页面背景遮罩</value>
+    <value>背景遮罩</value>
   </data>
   <data name="SettingsInterfacePageVeilDesc" xml:space="preserve">
-    <value>关闭后内容页直接显示游戏背景；高对比度模式始终保留遮罩。</value>
+    <value>关闭后内容页与整窗背景都不加遮罩，游戏背景原样显示；高对比度模式始终保留遮罩。</value>
   </data>
   <data name="SettingsInterfacePageVeilName" xml:space="preserve">
-    <value>页面背景遮罩</value>
+    <value>背景遮罩</value>
   </data>
   <data name="SettingsAdvancedModEditorNav" xml:space="preserve">
     <value>显示 Mod 编辑页菜单入口</value>
@@ -4058,10 +4058,10 @@
     <value>背景显示方式已改为「{0}」，已立即生效</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOff" xml:space="preserve">
-    <value>页面背景遮罩已关闭</value>
+    <value>背景遮罩已关闭</value>
   </data>
   <data name="SettingsInterfaceStatusPageVeilOn" xml:space="preserve">
-    <value>页面背景遮罩已开启</value>
+    <value>背景遮罩已开启</value>
   </data>
   <data name="SettingsInterfaceStatusLanguage" xml:space="preserve">
     <value>界面语言已切换为「{0}」，DLC 简介在下次加载时按新语言获取</value>

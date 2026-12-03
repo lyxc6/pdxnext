@@ -128,7 +128,7 @@ public static class WorkshopSubscribedProtocolChecks
     {
         var original = new WorkshopBatchResult(
             Ok: false,
-            Op: WorkshopBatchOps.Download,
+            Op: WorkshopBatchOps.Disable,
             Items:
             [
                 new WorkshopBatchItem(111, true, new WorkshopInstallState(true, false, true, null), null),
@@ -143,7 +143,7 @@ public static class WorkshopSubscribedProtocolChecks
             SteamHostProtocol.TryDecode<WorkshopBatchResult>(line, out var decoded));
 
         ChecksContext.Equal("批量结果：Ok 往返", false, decoded!.Ok);
-        ChecksContext.Equal("批量结果：Op 往返", WorkshopBatchOps.Download, decoded.Op);
+        ChecksContext.Equal("批量结果：Op 往返", WorkshopBatchOps.Disable, decoded.Op);
         ChecksContext.Equal("批量结果：条数往返", 2, decoded.Items.Count);
         ChecksContext.Equal("批量结果：第一条成功", true, decoded.Items[0].Ok);
         ChecksContext.Equal("批量结果：第一条状态带回下载中", true, decoded.Items[0].State!.IsDownloading);
@@ -158,10 +158,9 @@ public static class WorkshopSubscribedProtocolChecks
 
     private static void CheckBatchOpsClassification()
     {
-        ChecksContext.Equal("批量动作：共四个", 4, WorkshopBatchOps.All.Count);
+        ChecksContext.Equal("批量动作：共三个", 3, WorkshopBatchOps.All.Count);
 
         ChecksContext.Check("批量动作：state 是只读", !WorkshopBatchOps.IsWrite(WorkshopBatchOps.State));
-        ChecksContext.Check("批量动作：download 是写", WorkshopBatchOps.IsWrite(WorkshopBatchOps.Download));
         ChecksContext.Check("批量动作：disable 是写", WorkshopBatchOps.IsWrite(WorkshopBatchOps.Disable));
         ChecksContext.Check("批量动作：enable 是写", WorkshopBatchOps.IsWrite(WorkshopBatchOps.Enable));
         ChecksContext.Check("批量动作：未知动作不算写", !WorkshopBatchOps.IsWrite("delete-item"));

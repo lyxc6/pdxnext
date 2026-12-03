@@ -1,11 +1,13 @@
 namespace PdxLauncher.Core.CrashAnalysis;
 
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 
 using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.LoadFiles;
+using PdxLauncher.Core.Playsets;
 
 /// <summary>
 /// 崩溃分析编排器：只读扫描游戏自己的崩溃包与日志，解析 Mod 归属，最后交给 <see cref="CrashRules"/> 下结论。
@@ -484,7 +486,33 @@ public sealed class GameCrashAnalyzer
             }
         }
 
-        return new ModDraft(path, isArchive, exists, nonAscii, enabledKnown, metadata);
+        return new ModDraft(path, isArchive, exists, nonAscii, enabledKnown, metadata, ResolveWorkshopId(path, metadata));
+    }
+
+    /// <summary>
+    /// 解析创意工坊 id（纯 ASCII 数字）。工坊目录名（<c>workshop/content/&lt;appid&gt;/&lt;id&gt;</c>）最可靠；
+    /// 其次是 metadata.json 里本身恰好是数字的 id（与 <c>ModCatalog.ResolveSteamId</c> 同一口径）。
+    /// 本地 mod 目录名不拿来编造工坊 id。
+    /// </summary>
+    private string? ResolveWorkshopId(string path, ModMetadata metadata)
+    {
+        if (path.Replace('\\', '/').Contains("/workshop/content/", StringComparison.OrdinalIgnoreCase))
+        {
+            var leaf = _fileSystem.GetFileName(path.TrimEnd(
+                System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+            if (leaf.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                leaf = leaf[..^4];
+            }
+
+            if (SteamWorkshop.IsAllDigits(leaf))
+            {
+                return leaf;
+            }
+        }
+
+        var metadataId = metadata.Id?.Trim();
+        return SteamWorkshop.IsAllDigits(metadataId) ? metadataId : null;
     }
 
     private Dictionary<string, string> MapSourcesToMods(
@@ -492,28 +520,33 @@ public sealed class GameCrashAnalyzer
         IReadOnlyList<ModDraft> drafts)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (signals.SourceCounts.Count == 0 || drafts.Count == 0)
+        if (signals.ErrorSourceCounts.Count == 0 || drafts.Count == 0)
         {
             return map;
         }
 
-        foreach (string source in signals.SourceCounts.Keys.OrderBy(static key => key, StringComparer.Ordinal))
+        var archiveEntries = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
+        foreach (string source in signals.ErrorSourceCounts.Keys.OrderBy(static key => key, StringComparer.Ordinal))
         {
+            var matches = new List<string>();
             foreach (var mod in drafts)
             {
-                if (!mod.Exists || mod.IsArchive)
+                if (!mod.Exists)
                 {
                     continue;
                 }
 
                 try
                 {
-                    string candidate = _fileSystem.Combine(mod.Path, source);
-                    if (_fileSystem.FileExists(candidate))
+                    bool hit = mod.IsArchive
+                        ? ArchiveContainsSource(mod.Path, source, archiveEntries)
+                        : _fileSystem.FileExists(_fileSystem.Combine(mod.Path, source));
+                    if (hit)
                     {
+                        // 不早停：多个启用的 Mod 可能都有同名文件（覆盖关系），
+                        // 全部记下，避免只认第一个而把归属判错。
                         mod.AddSourceHit(source);
-                        map[source] = mod.DisplayName;
-                        break;
+                        matches.Add(mod.DisplayName);
                     }
                 }
                 catch (Exception exception) when (exception is ArgumentException or IOException)
@@ -521,9 +554,78 @@ public sealed class GameCrashAnalyzer
                     _logger.Warn("检查 Mod 文件失败：" + mod.Path + "：" + exception.Message);
                 }
             }
+
+            if (matches.Count > 0)
+            {
+                map[source] = string.Join(" / ", matches
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(static name => name, StringComparer.Ordinal));
+            }
         }
 
         return map;
+    }
+
+    /// <summary>压缩包 Mod 按条目名判定来源路径是否存在（目录 mod 的对应检查是 Combine+FileExists）。</summary>
+    private bool ArchiveContainsSource(
+        string archivePath,
+        string source,
+        Dictionary<string, HashSet<string>?> archiveEntries)
+    {
+        if (!archiveEntries.TryGetValue(archivePath, out var entries))
+        {
+            entries = LoadArchiveEntries(archivePath);
+            archiveEntries[archivePath] = entries;
+        }
+
+        if (entries is null)
+        {
+            return false;
+        }
+
+        if (entries.Contains(source))
+        {
+            return true;
+        }
+
+        // zip 里可能包了一层同名外壳目录，取规范化后的尾部再比一次。
+        foreach (string entry in entries)
+        {
+            if (entry.EndsWith('/' + source, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private HashSet<string>? LoadArchiveEntries(string archivePath)
+    {
+        try
+        {
+            using var stream = _fileSystem.OpenRead(archivePath);
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            var entries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name))
+                {
+                    continue;
+                }
+
+                entries.Add(entry.FullName.Replace('\\', '/').TrimStart('/'));
+            }
+
+            return entries;
+        }
+        catch (Exception exception) when (
+            exception is InvalidDataException or IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
+        {
+            _logger.Warn("读取压缩包条目失败：" + archivePath + "：" + exception.Message);
+            return null;
+        }
     }
 
     // ------------------------------------------------------------ 启动器 / 设置
@@ -629,7 +731,8 @@ public sealed class GameCrashAnalyzer
         bool exists,
         bool nonAscii,
         bool enabledKnown,
-        ModMetadata metadata)
+        ModMetadata metadata,
+        string? workshopId)
     {
         private readonly List<string> _sourceHits = new();
 
@@ -661,6 +764,7 @@ public sealed class GameCrashAnalyzer
             isArchive,
             enabledKnown,
             nonAscii,
-            _sourceHits.ToArray());
+            _sourceHits.ToArray(),
+            workshopId);
     }
 }
