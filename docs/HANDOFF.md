@@ -18,9 +18,9 @@
 
 ## 0. 一句话现状
 
-- 2026-11-26：**1.4.5 已发布**（`main` `cb1867b`、tag `v1.4.5`、GitHub Release 已出）；`ver/1.4.5` 已冻结，
-  `integration-branch` 当前为空 —— 下个版本要先从 `main` 开新 `ver` 分支并登记（见 §0.104 与 `docs/VERSIONING.md` §5.1）。
-- 当前 Release **0 警告 0 错误**，自检 **203 条断言 / 0 失败**（`*Checks.cs` 205 个文件）。补丁版若需发版，走 §4 全流程。
+- 2026-12-03：**1.4.9 已发布**（`main` `a830600`、tag `v1.4.9`、GitHub Release 已出）；`ver/1.4.9` 已冻结，
+  `integration-branch` 当前为空 —— 下个版本要先从 `main` 开新 `ver` 分支并登记（见 §0.105 与 `docs/VERSIONING.md` §5.1）。
+- 当前 Release **0 警告 0 错误**，自检 **209 个检查类 / 0 失败**（`*Checks.cs` 209 个文件）。补丁版若需发版，走 §4 全流程。
 1.3 收尾已完成：创意工坊（筛选/合集/详情分区/依赖树/注释滚动条/DB v3）、设置页 SettingsCard、存档备份、成就、DLC、崩溃分析、播放集导入导出、单实例与导航重试均落地；
 最近两轮集中修高危缺陷（单实例/导航递归/工坊令牌/Mod 顺序/EU5 JSON/加载文件/DLC 保存）与中低危显示/本地化问题，见 **§0.98**。
 运行时 UIA 树已确认是 TitleBar + NavigationView + Frame 结构；版本号已定为 1.3.0（`version.props`），剩余安装包实测与 push/tag。
@@ -7896,3 +7896,36 @@ mod 名和行尾三个按钮完全看不见，右栏也不能滚动到这些内�
 1. 下一个版本：按 `docs/VERSIONING.md` §5.1 从 `main` 开新 `ver` 分支并先在 `main` 登记。
 2. 需要补丁时开 `ver/1.4.6`，不要在已冻结的 `ver/1.4.5` 上继续提交。
 3. 发版前补一次「旧版本 → 1.4.5」的自动更新演练，并更新 README 截图。
+
+## 0.105 2026-12-03：1.4.9 收尾 —— 分支合并、发版与安装校验
+
+对话分支：无（本轮直接在 `ver/1.4.9` 上收尾并发版，未新开 `sess/*`）。
+
+### 0.105.1 做了什么
+
+- `ver/1.4.9` 汇聚自 1.4.8 以来的 13 个功能性提交：播放集搜索支持工坊 ID + 右键详情/浏览器；崩溃分析定位到具体 Mod（错误块全覆盖、zip 归属、疑似对象回退、工坊/目录跳转）；VIC3/EU5 本地 mod 上传修复（metadata 家族路径）；内容区灰底改由「背景遮罩」开关控件级驱动；背景遮罩开关同时关闭整窗渐变压暗与标题渐隐；移除 Mod 库页 Steam 下载/禁用入口并从 workshop-batch 协议移除 download；启动 exe 改 CreateProcess（未签名安全警告卡死修复）；启动成功绿条 8 秒自动收起。字体对比度修复整套因用户认为改法丑已 revert，不计入。
+- `version.props` 1.4.8 → 1.4.9；`CHANGELOG.md` 新增 `## [1.4.9] - 2026-12-03` 小节（按上述提交补齐 Added/Changed/Fixed；原文没有 `[Unreleased]`）。
+- `ver/1.4.9` 以 `--no-ff` 合进 `main`（`70be0c5`），冻结提交 `a830600` 从 `integration-branch` 移除 `ver/1.4.9`，打 tag `v1.4.9`，`main` 与 tag 均已推送。
+- 顺带提交 `docs: 修正 .NET 版本与源码计数口径（AGENTS/DEVELOPMENT）`（`949653c`）：AGENTS.md §3 从 .NET 10/net10.0 修正为 .NET 11/net11.0；DEVELOPMENT 任务口径（T1–T8→T1–T13）与源码计数更新。
+
+### 0.105.2 验证
+
+- `cmd /c dev.cmd build`：0 警告 0 错误，`检查类: 209，失败: 0，断言失败总数: 0`，`DEV_RESULT=PASS`。
+- `cmd /c publish.cmd`：构建 + 自检通过，`dist\PdxNext` 约 230 MB。
+- `python tools\build-installer.py`：`PdxNext-Setup-1.4.9.exe` 90,107,815 B（本地），sha256 `a18eae32…`。
+- 静默安装（`/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /DIR=C:\Temp\pdx149\install`，Setup 先复制到 ASCII 目录规避中文路径）后 `tools\verify-installed-version.ps1 -Path …`：`OK … FileVersion=1.4.9.0`，`Installed version matches version.props (1.4.9)`。
+- 交互性能（`dev.cmd perf`，HEAD 093a0dc，遮罩改动已合入）：Navigation Max 194–226 ms / p95 22–25 ms，Scroll Max 270–499 ms / p95 23–32 ms，均在线性预算内（≤500 / ≤33）；GenerateItems 有偶发尖峰（单轮 476 ms）但 p95 仅 8–9 ms，属成就列表首次大批实化，非持续卡顿。详见 `.scratch/perf/VERDICT-20261203.md`。
+- GitHub Actions：`Release` 工作流（tag `v1.4.9`）全绿；`releases/latest/download/update.json` 可访问，`version=1.4.9`、`size=90043465`、sha256 `24a8b1bf…` 与 Release 资产一致。
+
+### 0.105.3 没做什么
+
+- 没有旧版本 → 1.4.9 的真机自动更新演练（§4 第 9 步）；本机只做了全新静默安装校验（沿用 1.4.5/1.4.8 的欠账）。
+- 没有重跑 README 截图。
+- 本机直连 GitHub 不通，push 走系统代理 `10.31.2.50:7890`；后续访问 GitHub 的命令需带该代理。
+- 未清理 `C:\Temp\pdx149` 临时安装目录、旧 `dist\installer\PdxNext-Setup-1.5.0.exe` 遗留产物、以及陈旧 worktree。
+
+### 0.105.4 下一步建议
+
+1. 下个版本：按 `docs/VERSIONING.md` §5.1 从 `main` 开新 `ver` 分支并先在 `main` 登记。
+2. 需要补丁时开 `ver/1.4.10`（或 1.5.x），不要在已冻结的 `ver/1.4.9` 上继续提交。
+3. 补一次「旧版本 → 1.4.9」自动更新演练，并更新 README 截图。
