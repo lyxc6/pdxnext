@@ -57,7 +57,8 @@ public sealed partial class ModLibraryPage : Page
                 AppServices.PlaySets,
                 AppServices.LoadFiles,
                 AppServices.Dlcs,
-                AppServices.Logger));
+                AppServices.Logger,
+                AppServices.PathRelocator));
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingModLibrary, nameof(ModLibraryViewModel.IsBusy));
         _globalConvertBinding = new GlobalBusyBinding(_viewModel, Keys.ShellConvertingToLocal, nameof(ModLibraryViewModel.IsConvertToLocalBusy));
         _globalBusyBinding.Refresh();

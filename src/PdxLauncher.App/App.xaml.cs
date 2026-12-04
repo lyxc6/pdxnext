@@ -198,7 +198,7 @@ public partial class App : Application
         // 自有库（data\pdxnext.sqlite）：官方 launcher-v2.sqlite 不在时接管 sqlite 格式的游戏，
         // 在的时候由 LauncherDbProjector 两边同步（读官方、写官方后镜像一份进自有库）。
         var ownPlaySets = new OwnDatabasePlaySetRepository(database, logger, clock);
-        var projector = new LauncherDbProjector(fileSystem, sqlitePlaySets, ownPlaySets, database, logger);
+        var projector = new LauncherDbProjector(fileSystem, sqlitePlaySets, ownPlaySets, database, logger, pathRelocator);
         var playSets = new PlaySetRepositoryRouter(
             sqlitePlaySets,
             jsonPlaySets,
@@ -315,7 +315,8 @@ public partial class App : Application
             new NetworkLink(network.Http, network.PdxHttp, network.TranslationTransport),
             localTranslation,
             libraries,
-            pathRelocator);
+            pathRelocator,
+            playSets.RawFor);
 
         logger.Info("服务装配完成");
 

@@ -330,6 +330,14 @@ public sealed class PlaysetsJsonRepository : IPlaySetRepository
         => Task.FromResult(AppResult<bool>.Fail(ErrorKind.Unsupported, "unsupported-format:playsets-json"));
 
     /// <inheritdoc />
+    /// <remarks>EU5 没有可单独修的路径列；读边界已按磁盘真路径解析，批量对齐是空操作。</remarks>
+    public Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken)
+        => Task.FromResult(AppResult<int>.Ok(0));
+
+    /// <inheritdoc />
     public Task<AppResult<bool>> UpdateModRegistryIdAsync(
         GameInstallation game,
         Guid modId,
