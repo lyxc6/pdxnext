@@ -371,13 +371,9 @@ internal sealed class McpServer
                     : string.Join('|', snapshot.AuthorizedKey.Capabilities)
                 : "兼容模式（只读）";
 
-    private JsonArray FilterTools(JsonArray tools, McpAuthorizationSnapshot snapshot)
+    private static JsonArray FilterTools(JsonArray tools, McpAuthorizationSnapshot snapshot)
     {
-        if (snapshot.AuthorizedKey is null)
-        {
-            return tools;
-        }
-
+        // 兼容模式没有密钥，但只读授权仍然要过滤：写工具不能因为「没有密钥」就全部露出。
         var filtered = new JsonArray();
         foreach (var node in tools)
         {
@@ -386,7 +382,7 @@ internal sealed class McpServer
                 && value.TryGetValue<string>(out var name)
                 && IsToolAuthorized(name, snapshot))
             {
-                filtered.Add(node.DeepClone());
+                filtered.Add((JsonObject)node.DeepClone());
             }
         }
 
@@ -398,6 +394,13 @@ internal sealed class McpServer
     /// </summary>
     private static bool IsToolAuthorized(string name, McpAuthorizationSnapshot snapshot)
     {
+        // 已停用的工具不需要授权：让它走到工具层，给出「这个工具已移除，请改用…」的明确
+        // 说明，而不是让 AI 收到笼统的「未授权」然后反复重试。
+        if (string.Equals(name, "create_change_plan", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         var authorization = snapshot.AuthorizedKey
             ?? (snapshot.AccessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
         return authorization is not null && authorization.Allows(name);

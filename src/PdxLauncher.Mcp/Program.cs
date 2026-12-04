@@ -57,6 +57,7 @@ internal static class Program
             }
 
             tools.SetAuthorizedKey(initialAuthorization.AuthorizedKey);
+            tools.SetAccessToken(accessKeyToken);
             var server = new McpServer(
                 input,
                 output,

@@ -50,7 +50,9 @@ public static class McpSettingValue
 
         if (type == typeof(string))
         {
-            if (IsFollowSentinel(text) && Nullable.GetUnderlyingType(property.PropertyType) is not null)
+            // string / string? 在运行时都是 typeof(string)，无法用 Nullable.GetUnderlyingType 区分；
+            // 哨兵值一律还原成 null —— 这些字段本来就都能为 null（跟随系统 / 未配置）。
+            if (IsFollowSentinel(text))
             {
                 value = null;
                 return true;

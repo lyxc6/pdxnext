@@ -132,14 +132,14 @@ try {
 
     $legacy = Invoke-Mcp $baseArgs @($init, $list)
     $legacyNames = Tool-Names $legacy[1]
-    Assert-True ($legacyNames.Count -eq 7) "Default legacy mode must expose 7 read-only tools, got $($legacyNames.Count)"
-    Assert-True (($legacyNames -contains 'mcp_describe_capabilities') -and ($legacyNames -notcontains 'set_setting') -and ($legacyNames -notcontains 'create_play_set')) 'Legacy tool filtering is wrong'
+    Assert-True ($legacyNames.Count -eq 8) "Default legacy mode must expose 8 read-only tools, got $($legacyNames.Count)"
+    Assert-True (($legacyNames -contains 'mcp_describe_capabilities') -and ($legacyNames -contains 'get_play_set_detail') -and ($legacyNames -notcontains 'set_setting') -and ($legacyNames -notcontains 'create_play_set') -and ($legacyNames -notcontains 'create_save_backup')) 'Legacy tool filtering is wrong'
     $legacyWrite = Invoke-Mcp $baseArgs @((New-Request 3 'tools/call' @{ name = 'set_setting'; arguments = @{ key = 'AlwaysOnTop'; value = 'true' } }))
     Assert-True ($legacyWrite[0].error.code -eq -32003) 'Legacy write call must be forbidden'
 
     $read = Invoke-Mcp ($baseArgs + @('--access-key', $readToken)) @($init, $list, (New-Request 3 'tools/call' @{ name = 'list_games'; arguments = @{} }))
     $readNames = Tool-Names $read[1]
-    Assert-True ($readNames.Count -eq 5) "Read key must expose 5 tools, got $($readNames.Count)"
+    Assert-True (($readNames.Count -eq 5) -and ($readNames -notcontains 'set_setting')) "Read key must expose 5 read-only tools, got $($readNames.Count)"
     Assert-True (-not $read[2].result.isError) 'list_games failed with read key'
 
     $meta = Invoke-Mcp ($baseArgs + @('--access-key', $allToken)) @((New-Request 4 'tools/call' @{ name = 'mcp_describe_capabilities'; arguments = @{} }))
