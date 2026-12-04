@@ -40,6 +40,16 @@ public static class RelocationWiringChecks
             "生产代码调用 LibrarySnapshot.Invalidate",
             appServices.Contains("LibrarySnapshot.Invalidate();", StringComparison.Ordinal));
 
+        var reconciler = Read(root, "src", "PdxLauncher.Core", "Playsets", "ModPathReconciler.cs");
+        var startup = Read(root, "src", "PdxLauncher.App", "App.xaml.cs");
+        ChecksContext.Check(
+            "对账器从原始仓储读（不被 Router 读边界遮蔽）",
+            reconciler.Contains("Func<GameInstallation, IPlaySetRepository>? rawRead = null", StringComparison.Ordinal)
+                && reconciler.Contains("_rawRead(game).GetModLibraryAsync", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "启动装配把 Router.RawFor 注入对账器",
+            startup.Contains("playSets.RawFor", StringComparison.Ordinal));
+
         return ChecksContext.Failures == before ? 0 : 1;
     }
 

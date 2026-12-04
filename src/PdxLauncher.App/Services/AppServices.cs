@@ -39,6 +39,12 @@ public static class AppServices
     public static IPlaySetRepository PlaySets { get; private set; } = null!;
 
     /// <summary>
+    /// 未经过读边界重定位的原始仓储（官方 sqlite / 自建 sqlite）。路径对账必须从它读：
+    /// <see cref="PlaySets"/> 的读边界会把旧盘路径换成新路径，对账器就看不到变化。
+    /// </summary>
+    public static Func<GameInstallation, IPlaySetRepository> RawPlaySets { get; private set; } = null!;
+
+    /// <summary>
     /// 播放集分享（官方「分享 / 导入」JSON）。播放集页与导入结果对话框共用同一个实例。
     /// 在 <see cref="Initialize"/> 里由 <see cref="PlaySets"/> + 文件系统装配，不单独加入参数列表。
     /// </summary>
@@ -273,7 +279,7 @@ public static class AppServices
         try
         {
             var reconciler = new PdxLauncher.Core.Playsets.ModPathReconciler(
-                FileSystem, Logger, PlaySets, PathRelocator);
+                FileSystem, Logger, PlaySets, PathRelocator, RawPlaySets);
 
             // 1) 库里的旧盘路径落库（只动激活播放集涉及的 mod，快路径）。
             var fixedRows = await reconciler
@@ -442,7 +448,8 @@ public static class AppServices
         NetworkLink? networkLink = null,
         LocalTranslationRuntime? localTranslation = null,
         LibrarySnapshot? librarySnapshot = null,
-        ModPathRelocator? pathRelocator = null)
+        ModPathRelocator? pathRelocator = null,
+        Func<GameInstallation, IPlaySetRepository>? rawPlaySets = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
@@ -493,6 +500,7 @@ public static class AppServices
         PathRelocator = pathRelocator ?? new ModPathRelocator(fileSystem, logger, () => LibrarySnapshot);
 
         PlaySets = playSets;
+        RawPlaySets = rawPlaySets ?? (_ => playSets);
         PlaySetShare = new PlaySetShareService(playSets, fileSystem, logger);
         Mods = mods;
         WorkshopToLocal = workshopToLocal;

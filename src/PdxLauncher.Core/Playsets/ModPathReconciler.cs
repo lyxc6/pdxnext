@@ -41,18 +41,27 @@ public sealed class ModPathReconciler
     private readonly IFileSystem _fileSystem;
     private readonly IAppLogger _logger;
     private readonly IPlaySetRepository _playSets;
+    private readonly Func<GameInstallation, IPlaySetRepository> _rawRead;
     private readonly ModPathRelocator _relocator;
 
+    /// <param name="playSets">写回用的仓储（通常是带投影的路由）。</param>
+    /// <param name="rawRead">
+    /// 规划用的<b>未重定位</b>仓储。必须是原始 sqlite 实现，不能传 Router：
+    /// Router 的读边界会把旧盘路径直接换成新路径，对账器就看不到需要写回的变化。
+    /// null 时退化为 <paramref name="playSets"/>（自检里的简单假仓储）。
+    /// </param>
     public ModPathReconciler(
         IFileSystem fileSystem,
         IAppLogger logger,
         IPlaySetRepository playSets,
-        ModPathRelocator relocator)
+        ModPathRelocator relocator,
+        Func<GameInstallation, IPlaySetRepository>? rawRead = null)
     {
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _playSets = playSets ?? throw new ArgumentNullException(nameof(playSets));
         _relocator = relocator ?? throw new ArgumentNullException(nameof(relocator));
+        _rawRead = rawRead ?? (_ => playSets);
     }
 
     /// <summary>扫出要写回的路径变化；不写盘。</summary>
@@ -73,14 +82,15 @@ public sealed class ModPathReconciler
         IReadOnlyList<PlaySetMod> mods;
         if (scope == PathReconcileScope.ActivePlaySet)
         {
-            var active = await _playSets.GetActivePlaySetAsync(game, cancellationToken).ConfigureAwait(false);
+            var raw = _rawRead(game);
+            var active = await raw.GetActivePlaySetAsync(game, cancellationToken).ConfigureAwait(false);
             mods = active is null
                 ? Array.Empty<PlaySetMod>()
-                : await _playSets.GetPlaySetModsAsync(game, active.Id, cancellationToken).ConfigureAwait(false);
+                : await raw.GetPlaySetModsAsync(game, active.Id, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            var library = await _playSets.GetModLibraryAsync(game, cancellationToken).ConfigureAwait(false);
+            var library = await _rawRead(game).GetModLibraryAsync(game, cancellationToken).ConfigureAwait(false);
             mods = library.Select(entry => new PlaySetMod(
                 entry.ModId,
                 entry.Name,

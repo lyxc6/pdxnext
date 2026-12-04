@@ -315,7 +315,8 @@ public partial class App : Application
             new NetworkLink(network.Http, network.PdxHttp, network.TranslationTransport),
             localTranslation,
             libraries,
-            pathRelocator);
+            pathRelocator,
+            playSets.RawFor);
 
         logger.Info("服务装配完成");
 

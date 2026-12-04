@@ -49,7 +49,8 @@ public static class PathReconciliationService
                             AppServices.FileSystem,
                             AppServices.Logger,
                             AppServices.PlaySets,
-                            AppServices.PathRelocator);
+                            AppServices.PathRelocator,
+                            AppServices.RawPlaySets);
                         var changed = await reconciler
                             .RunAsync(game, PathReconcileScope.AllLibrary, cancellationToken)
                             .ConfigureAwait(false);

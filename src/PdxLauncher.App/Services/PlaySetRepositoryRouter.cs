@@ -64,6 +64,12 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
         _pathRelocator = pathRelocator;
     }
 
+    /// <summary>
+    /// 取这款游戏「未经过读边界重定位」的原始仓储，供路径对账使用。
+    /// 对账必须从原始路径出发，否则 Router 的读边界已经把旧盘路径换成新路径，看不到要写回的变化。
+    /// </summary>
+    public IPlaySetRepository RawFor(GameInstallation game) => ResolveSqliteOrFallback(game);
+
     /// <summary>按格式挑实现。</summary>
     public IPlaySetRepository For(GameInstallation game)
     {
