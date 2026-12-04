@@ -111,19 +111,20 @@ try {
     $null = Invoke-Mcp $baseArgs @((New-Request 1 'tools/call' @{ name = 'list_games'; arguments = @{} }))
 
     $readId = 'a' * 32
-    $planId = 'b' * 32
+    $legacyPlanId = 'b' * 32
     $allId = 'c' * 32
     $emptyId = 'd' * 32
     $disabledId = 'e' * 32
     $expiredId = 'f' * 32
     $readToken = "pdxmcp_${readId}_readsecret"
-    $planToken = "pdxmcp_${planId}_plansecret"
+    $legacyPlanToken = "pdxmcp_${legacyPlanId}_plansecret"
     $allToken = "pdxmcp_${allId}_allsecret"
     $emptyToken = "pdxmcp_${emptyId}_emptysecret"
     $disabledToken = "pdxmcp_${disabledId}_disabledsecret"
     $expiredToken = "pdxmcp_${expiredId}_expiredsecret"
     Set-TestKey $readId $readToken 'games.read,upload.read'
-    Set-TestKey $planId $planToken 'playsets.plan'
+    # 旧版「提议变更」能力：升级后只应归一成读能力，不再暴露任何写工具。
+    Set-TestKey $legacyPlanId $legacyPlanToken 'playsets.plan'
     Set-TestKey $allId $allToken '*'
     Set-TestKey $emptyId $emptyToken ''
     Set-TestKey $disabledId $disabledToken 'games.read' 0
@@ -132,8 +133,8 @@ try {
     $legacy = Invoke-Mcp $baseArgs @($init, $list)
     $legacyNames = Tool-Names $legacy[1]
     Assert-True ($legacyNames.Count -eq 7) "Default legacy mode must expose 7 read-only tools, got $($legacyNames.Count)"
-    Assert-True (($legacyNames -contains 'mcp_describe_capabilities') -and ($legacyNames -notcontains 'create_change_plan')) 'Legacy tool filtering is wrong'
-    $legacyWrite = Invoke-Mcp $baseArgs @((New-Request 3 'tools/call' @{ name = 'create_change_plan'; arguments = @{} }))
+    Assert-True (($legacyNames -contains 'mcp_describe_capabilities') -and ($legacyNames -notcontains 'set_setting') -and ($legacyNames -notcontains 'create_play_set')) 'Legacy tool filtering is wrong'
+    $legacyWrite = Invoke-Mcp $baseArgs @((New-Request 3 'tools/call' @{ name = 'set_setting'; arguments = @{ key = 'AlwaysOnTop'; value = 'true' } }))
     Assert-True ($legacyWrite[0].error.code -eq -32003) 'Legacy write call must be forbidden'
 
     $read = Invoke-Mcp ($baseArgs + @('--access-key', $readToken)) @($init, $list, (New-Request 3 'tools/call' @{ name = 'list_games'; arguments = @{} }))
@@ -144,13 +145,21 @@ try {
     $meta = Invoke-Mcp ($baseArgs + @('--access-key', $allToken)) @((New-Request 4 'tools/call' @{ name = 'mcp_describe_capabilities'; arguments = @{} }))
     Assert-True (-not $meta[0].result.isError) 'mcp_describe_capabilities must be callable'
 
-    $planArgs = @{
-        domain = 'playsets'; operation = 'create_play_set'; gameId = 'victoria3'
-        targetId = '11111111-1111-1111-1111-111111111111'; expectedHash = ''; patch = @{ name = 'smoke plan' }
-    }
-    $plan = Invoke-Mcp ($baseArgs + @('--access-key', $planToken)) @((New-Request 5 'tools/call' @{ name = 'create_change_plan'; arguments = $planArgs }))
-    $planPayload = $plan[0].result.content[0].text | ConvertFrom-Json
-    Assert-True ($planPayload.status -eq 'awaiting_ui_approval' -and $planPayload.planId) 'Change plan was not created'
+    # 旧版 playsets.plan 密钥升级后只应拿到读能力：工具表里没有写工具。
+    $legacyPlan = Invoke-Mcp ($baseArgs + @('--access-key', $legacyPlanToken)) @($init, $list)
+    $legacyPlanNames = Tool-Names $legacyPlan[1]
+    Assert-True (($legacyPlanNames -contains 'get_playsets_page') -and ($legacyPlanNames -notcontains 'create_play_set')) 'Legacy plan key must degrade to read-only'
+    $legacyPlanWrite = Invoke-Mcp ($baseArgs + @('--access-key', $legacyPlanToken)) @((New-Request 5 'tools/call' @{ name = 'create_play_set'; arguments = @{ gameId = 'victoria3'; name = 'smoke set' } }))
+    Assert-True ($legacyPlanWrite[0].error.code -eq -32003) 'Legacy plan key must not be able to write'
+
+    # 已停用的变更计划工具：任何密钥都不出现在工具表里，显式调用得到明确说明而不是「未知工具」。
+    $allList = Invoke-Mcp ($baseArgs + @('--access-key', $allToken)) @($list)
+    $allNames = Tool-Names $allList[0]
+    Assert-True ($allNames -notcontains 'create_change_plan') 'create_change_plan must not be exposed'
+    Assert-True ($allNames -contains 'set_setting') 'full-capability key must expose write tools'
+    $tombstone = Invoke-Mcp ($baseArgs + @('--access-key', $allToken)) @((New-Request 6 'tools/call' @{ name = 'create_change_plan'; arguments = @{} }))
+    $tombstoneText = $tombstone[0].result.content[0].text
+    Assert-True ($tombstone[0].result.isError -and $tombstoneText.Contains('已停用')) 'create_change_plan must return a deprecation message'
 
     foreach ($case in @(
         @{ name = 'invalid'; token = "pdxmcp_$('9' * 32)_wrong"; code = -32001 },
@@ -195,6 +204,7 @@ try {
 
     Write-Output "MCP_LEGACY_TOOLS=$($legacyNames -join ',')"
     Write-Output "MCP_READ_KEY_TOOLS=$($readNames -join ',')"
+    Write-Output "MCP_ALL_KEY_TOOLS=$($allNames -join ',')"
     Write-Output 'MCP_SMOKE=PASS'
 }
 finally {

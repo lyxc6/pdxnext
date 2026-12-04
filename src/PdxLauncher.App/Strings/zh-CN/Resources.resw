@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -6340,7 +6340,7 @@
     <value>3. 选择只读还是授权密钥</value>
   </data>
   <data name="McpGuideAuthReadOnly" xml:space="preserve">
-    <value>只读：不创建密钥，AI 只能查看游戏、Mod、播放集和白名单设置，不能写草稿或提交变更计划。</value>
+    <value>只读：不创建密钥，AI 只能查看游戏、Mod、播放集和白名单设置，不能写草稿或改任何数据。</value>
   </data>
   <data name="McpGuideAuthKey" xml:space="preserve">
     <value>授权：返回设置 → MCP → 访问密钥新建密钥，按需勾选能力。新建后回到本页，即可单独复制密钥。</value>
@@ -6654,18 +6654,6 @@
   <data name="CrashSessionEndedMessage" xml:space="preserve">
     <value>本次游戏发现 {0} 条报错，可在「崩溃分析 → 本次游戏」查看。</value>
   </data>
-  <data name="SettingsMcpChangePlans" xml:space="preserve">
-    <value>AI 变更计划</value>
-  </data>
-  <data name="SettingsMcpChangePlanHint" xml:space="preserve">
-    <value>AI 只能提出计划。请核对操作、目标和字段后再批准；批准仅表示允许 App 执行，实际落盘仍由启动器完成。</value>
-  </data>
-  <data name="SettingsMcpApprovePlan" xml:space="preserve">
-    <value>批准</value>
-  </data>
-  <data name="SettingsMcpRejectPlan" xml:space="preserve">
-    <value>拒绝</value>
-  </data>
   <data name="CommonAll" xml:space="preserve">
     <value>全部</value>
   </data>
@@ -6701,36 +6689,6 @@
   </data>
   <data name="SettingsMcpDeleteKey" xml:space="preserve">
     <value>删除</value>
-  </data>
-  <data name="SettingsMcpRefreshPlans" xml:space="preserve">
-    <value>刷新计划</value>
-  </data>
-  <data name="SettingsMcpNoChangePlans" xml:space="preserve">
-    <value>暂无待确认的变更计划</value>
-  </data>
-  <data name="SettingsMcpPlanDraft" xml:space="preserve">
-    <value>草稿</value>
-  </data>
-  <data name="SettingsMcpPlanValidated" xml:space="preserve">
-    <value>已校验</value>
-  </data>
-  <data name="SettingsMcpPlanAwaiting" xml:space="preserve">
-    <value>等待你确认</value>
-  </data>
-  <data name="SettingsMcpPlanApproved" xml:space="preserve">
-    <value>已批准，等待执行</value>
-  </data>
-  <data name="SettingsMcpPlanApplied" xml:space="preserve">
-    <value>已执行</value>
-  </data>
-  <data name="SettingsMcpPlanRejected" xml:space="preserve">
-    <value>已拒绝</value>
-  </data>
-  <data name="SettingsMcpPlanExpired" xml:space="preserve">
-    <value>已过期</value>
-  </data>
-  <data name="SettingsMcpPlanFailed" xml:space="preserve">
-    <value>执行失败</value>
   </data>
   <data name="SettingsMcpExportCopied" xml:space="preserve">
     <value>调用记录已复制到剪贴板</value>
@@ -6790,7 +6748,7 @@
     <value>权限</value>
   </data>
   <data name="SettingsMcpKeyCapabilitiesHint" xml:space="preserve">
-    <value>按业务域勾选；勾选“提议变更”只代表 AI 能提交变更计划，真正落盘仍要在启动器里确认。</value>
+    <value>按业务域勾选读或写；写操作由运行中的启动器执行，密钥只授予它真正需要的域。</value>
   </data>
   <data name="SettingsMcpKeySectionDanger" xml:space="preserve">
     <value>密钥维护</value>
@@ -6829,7 +6787,7 @@
     <value>立即复制并填进对应 AI 客户端；关闭或离开本页后无法再查看。</value>
   </data>
   <data name="SettingsMcpKeyWriteWarning" xml:space="preserve">
-    <value>这个密钥可以写数据：AI 能改上传草稿，或提交要你在启动器里确认的变更计划。MCP 不会自行发布 Mod。</value>
+    <value>这个密钥可以改数据：AI 能改上传草稿、设置、播放集、工坊订阅或存档备份。MCP 不会自行发布 Mod。</value>
   </data>
   <data name="SettingsMcpKeyPrefixNew" xml:space="preserve">
     <value>保存后生成</value>
@@ -6904,13 +6862,13 @@
     <value>读取播放集</value>
   </data>
   <data name="SettingsMcpCapPlaySetsReadDesc" xml:space="preserve">
-    <value>读取某款游戏的播放集列表（get_playsets_page）。</value>
+    <value>读取某款游戏的播放集列表与某个播放集的 Mod / DLC 行。</value>
   </data>
-  <data name="SettingsMcpCapPlaySetsPlan" xml:space="preserve">
-    <value>提议播放集变更</value>
+  <data name="SettingsMcpCapPlaySetsWrite" xml:space="preserve">
+    <value>修改播放集</value>
   </data>
-  <data name="SettingsMcpCapPlaySetsPlanDesc" xml:space="preserve">
-    <value>提交新建 / 改名播放集、启用或禁用 Mod 的变更计划，由你在 MCP 页确认后执行。</value>
+  <data name="SettingsMcpCapPlaySetsWriteDesc" xml:space="preserve">
+    <value>新建 / 重命名 / 删除 / 激活播放集，改 Mod 启停与顺序、DLC 启停；由运行中的启动器执行。</value>
   </data>
   <data name="SettingsMcpCapGroupSettings" xml:space="preserve">
     <value>设置</value>
@@ -6919,19 +6877,37 @@
     <value>读取设置</value>
   </data>
   <data name="SettingsMcpCapSettingsReadDesc" xml:space="preserve">
-    <value>读取可公开的启动器设置项（get_settings_page）；不含密钥、代理与账号。</value>
+    <value>读取可公开的启动器设置项；不含密钥、代理与账号。</value>
   </data>
-  <data name="SettingsMcpCapSettingsPlan" xml:space="preserve">
-    <value>提议设置变更</value>
+  <data name="SettingsMcpCapSettingsWrite" xml:space="preserve">
+    <value>修改设置</value>
   </data>
-  <data name="SettingsMcpCapSettingsPlanDesc" xml:space="preserve">
-    <value>提交修改白名单设置项的变更计划，由你在 MCP 页确认后执行。</value>
+  <data name="SettingsMcpCapSettingsWriteDesc" xml:space="preserve">
+    <value>修改白名单设置项；凭据与 MCP 自身权限开关不可写。</value>
+  </data>
+  <data name="SettingsMcpCapGroupWorkshop" xml:space="preserve">
+    <value>创意工坊</value>
+  </data>
+  <data name="SettingsMcpCapWorkshopWrite" xml:space="preserve">
+    <value>订阅工坊条目</value>
+  </data>
+  <data name="SettingsMcpCapWorkshopWriteDesc" xml:space="preserve">
+    <value>通过 Steam 订阅 / 取消订阅工坊条目；需要先在设置里打开直连订阅。</value>
+  </data>
+  <data name="SettingsMcpCapGroupSaves" xml:space="preserve">
+    <value>存档备份</value>
+  </data>
+  <data name="SettingsMcpCapSavesWrite" xml:space="preserve">
+    <value>管理存档备份</value>
+  </data>
+  <data name="SettingsMcpCapSavesWriteDesc" xml:space="preserve">
+    <value>列出、新建、恢复和删除存档备份；删除备份不可撤销。</value>
   </data>
   <data name="SettingsMcpToolAlways" xml:space="preserve">
     <value>（无对应能力，始终不可用）</value>
   </data>
   <data name="SettingsMcpToolSummary" xml:space="preserve">
-    <value>每行下方的小字是该工具的授权能力；可在「访问密钥」里按需勾选。MCP 不会发布 Mod。</value>
+    <value>每行下方的小字是该工具的授权能力；可在「访问密钥」里按需勾选。写工具由运行中的启动器执行，MCP 不会发布 Mod。</value>
   </data>
   <data name="ModlibQuickAddToActivePlaySet" xml:space="preserve">
     <value>添加到当前播放集</value>

@@ -93,6 +93,10 @@ public sealed class PdxDatabase
     private const string AddMcpCallsKeyIdSql =
         "ALTER TABLE mcp_calls ADD COLUMN key_id TEXT";
 
+    /// <summary>
+    /// v6 建的变更计划表。<b>已停用</b>（1.4.10 起 MCP 改为直接写，不再有「提议 → 批准」流程），
+    /// 但表结构保留：不 DROP、不 bump schema，否则老版本读到更高版本号会跳过建表。
+    /// </summary>
     private const string CreateMcpChangePlansSql =
         """
         CREATE TABLE IF NOT EXISTS mcp_change_plans (
@@ -525,7 +529,8 @@ public sealed class PdxDatabase
             connection.Execute("CREATE INDEX IF NOT EXISTS ix_mcp_calls_key ON mcp_calls (key_id, started_utc DESC)");
         }
 
-        // v6：AI 提议、用户确认、App 执行的变更计划。
+        // v6：变更计划表。1.4.10 起 MCP 改为直接写、不再用这张表，但建表保持不变
+        // （不 DROP、不 bump schema，见 CreateMcpChangePlansSql 的注释）。
         if (fromVersion < 6)
         {
             connection.Execute(CreateMcpChangePlansSql);

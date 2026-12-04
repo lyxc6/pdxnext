@@ -18,5 +18,4 @@ public sealed record McpPageField(string Name, string Value);
 /// <summary>页面快照中的数据行。</summary>
 public sealed record McpPageRow(
     string Id,
-    IReadOnlyDictionary<string, string> Values,
-    string ExpectedHash);
+    IReadOnlyDictionary<string, string> Values);

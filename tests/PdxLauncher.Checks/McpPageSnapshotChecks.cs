@@ -12,7 +12,7 @@ public static class McpPageSnapshotChecks
         var before = ChecksContext.Failures;
 
         var rows = Enumerable.Range(0, 5)
-            .Select(index => new McpPageRow(index.ToString(), new Dictionary<string, string>(), index.ToString()))
+            .Select(index => new McpPageRow(index.ToString(), new Dictionary<string, string>()))
             .ToArray();
         var page = McpPageSnapshotPaging.Slice("playsets", "播放集", "victoria3", rows, 2, 2);
 

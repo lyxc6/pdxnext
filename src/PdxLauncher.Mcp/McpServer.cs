@@ -259,7 +259,7 @@ internal sealed class McpServer
         var arguments = parameters["arguments"] as JsonObject ?? new JsonObject();
         try
         {
-            if (!IsToolAuthorized(name, arguments, snapshot))
+            if (!IsToolAuthorized(name, snapshot))
             {
                 errorCode = "FORBIDDEN";
                 throw new McpProtocolException(-32003, "访问密钥未授权调用 " + name);
@@ -384,7 +384,7 @@ internal sealed class McpServer
             if (node is JsonObject tool
                 && tool["name"] is JsonValue value
                 && value.TryGetValue<string>(out var name)
-                && IsToolAuthorized(name, null, snapshot))
+                && IsToolAuthorized(name, snapshot))
             {
                 filtered.Add(node.DeepClone());
             }
@@ -395,30 +395,13 @@ internal sealed class McpServer
 
     /// <summary>
     /// 带密钥时按能力过滤工具；兼容模式只暴露读取工具，写入必须由密钥显式授予。
-    /// 变更计划先按工具名露出，调用时再按 domain 细判，避免 AI 看到用不了的跨域计划工具。
     /// </summary>
-    private static bool IsToolAuthorized(
-        string name,
-        JsonObject? arguments,
-        McpAuthorizationSnapshot snapshot)
+    private static bool IsToolAuthorized(string name, McpAuthorizationSnapshot snapshot)
     {
         var authorization = snapshot.AuthorizedKey
             ?? (snapshot.AccessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
-        if (authorization is null)
-        {
-            return false;
-        }
-
-        var domain = name == "create_change_plan"
-            ? ReadStringArgument(arguments, "domain")
-            : null;
-        return authorization.Allows(name, domain);
+        return authorization is not null && authorization.Allows(name);
     }
-
-    private static string? ReadStringArgument(JsonObject? arguments, string name) =>
-        arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text)
-            ? text
-            : null;
 
     private void WriteResult(JsonNode? id, JsonNode result)
     {

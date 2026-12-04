@@ -37,7 +37,6 @@ internal sealed class McpTools
     private readonly GameCatalog _gameCatalog;
     private readonly ModCatalog _modCatalog;
     private readonly PdxDatabase _database;
-    private readonly McpChangePlanStore _changePlans;
     private readonly PlaySetStoreRouter _playSetRouter;
     private readonly AppSettingsStore _settingsStore;
     private readonly bool _legacyReadOnly;
@@ -69,7 +68,6 @@ internal sealed class McpTools
         _modCatalog = new ModCatalog(fileSystem, logger);
         _legacyReadOnly = legacyReadOnly;
         _database = new PdxDatabase(fileSystem, logger, Path.Combine(dataRoot, PdxDatabase.FileName));
-        _changePlans = new McpChangePlanStore(_database);
         var clock = new SystemClock();
         var documents = new SqliteJsonDocumentStore(_database, logger, clock);
         _settingsStore = new AppSettingsStore(documents, logger);
@@ -200,31 +198,6 @@ internal sealed class McpTools
                     },
                     "gameId",
                     "modPath")));
-
-            tools.Add(Tool(
-                "create_change_plan",
-                "创建需用户在 PdxNext 启动器确认的变更计划；只写计划，不直接修改业务数据。",
-                Schema(
-                    new JsonObject
-                    {
-                        ["domain"] = Property("string", "业务域：playsets 或 settings。"),
-                        ["operation"] = Property("string", "操作名：rename_play_set / create_play_set / set_mod_enabled / set_setting。"),
-                        ["gameId"] = Property("string", "游戏 id；设置域必须传空字符串，播放集域必填。"),
-                        ["targetId"] = Property("string", "目标对象 id；设置域传设置键。"),
-                        ["expectedHash"] = Property("string", "读取页面时得到的期望摘要；create_play_set 传空字符串。"),
-                        ["patch"] = new JsonObject
-                        {
-                            ["type"] = "object",
-                            ["description"] = "白名单字段到新值的映射。",
-                            ["additionalProperties"] = new JsonObject { ["type"] = "string" },
-                        },
-                    },
-                    "domain",
-                    "operation",
-                    "gameId",
-                    "targetId",
-                    "expectedHash",
-                    "patch")));
         }
 
         return tools;
@@ -238,7 +211,7 @@ internal sealed class McpTools
     {
         try
         {
-            if (!IsToolAllowed(name, arguments))
+            if (!IsToolAllowed(name))
             {
                 throw new McpToolException("工具 " + name + " 未在当前 MCP 密钥的权限中授权；可在设置 → MCP 里编辑密钥权限");
             }
@@ -254,7 +227,9 @@ internal sealed class McpTools
                 "mcp_describe_capabilities" => DescribeCapabilities(),
                 "get_playsets_page" => await GetPlaysetsPage(arguments, cancellationToken).ConfigureAwait(false),
                 "get_settings_page" => GetSettingsPage(arguments),
-                "create_change_plan" => CreateChangePlan(arguments),
+                "create_change_plan" => throw new McpToolException(
+                    "create_change_plan 已停用：PdxNext 不再走「提交计划 → 用户批准」流程，"
+                    + "请直接调用对应的写入工具（如 set_setting、create_play_set）。"),
                 _ => throw new McpToolException("未知工具：" + name),
             };
 
@@ -279,44 +254,34 @@ internal sealed class McpTools
     /// 工具是否在当前密钥能力内。写入工具只认密钥能力，不再被全局开关二次压制；
     /// 兼容模式没有密钥，只放行 <see cref="McpLegacyAuthorization"/> 里的读取能力。
     /// </summary>
-    private bool IsToolAllowed(string name, JsonObject? arguments = null)
+    private bool IsToolAllowed(string name)
     {
-        var domain = name == "create_change_plan"
-            ? ReadString(arguments, "domain")
-            : null;
         var authorization = _authorizedKey ?? (_legacyReadOnly ? McpLegacyAuthorization.Instance : null);
-        return authorization is null || authorization.Allows(name, domain);
+        return authorization is null || authorization.Allows(name);
     }
 
-    /// <summary>由协议层在密钥认证成功后设置，用于记录计划的来源密钥。</summary>
+    /// <summary>由协议层在密钥认证成功后设置，用于记录写命令的来源密钥。</summary>
     public void SetAuthorizedKey(McpAuthorizedKey? authorizedKey) => _authorizedKey = authorizedKey;
 
-    private JsonNode DescribeCapabilities()
+    private static JsonNode DescribeCapabilities()
     {
         var scopes = new JsonArray();
-        foreach (var scope in new[]
-                 {
-                     McpPermissionScopes.UploadRead,
-                     McpPermissionScopes.UploadWrite,
-                     McpPermissionScopes.PlaySetsRead,
-                     McpPermissionScopes.PlaySetsWriteSafe,
-                     McpPermissionScopes.SettingsRead,
-                     McpPermissionScopes.SettingsWriteSafe,
-                 })
+        foreach (var capability in McpCapabilityCatalog.All)
         {
-            scopes.Add(scope);
+            scopes.Add(capability);
         }
 
         return new JsonObject
         {
-            ["schemaVersion"] = 1,
-            ["scopes"] = scopes,
+            ["schemaVersion"] = 2,
+            ["capabilities"] = scopes,
             ["pages"] = new JsonObject
             {
-                ["playsets"] = McpPermissionScopes.PlaySetsRead,
-                ["settings"] = McpPermissionScopes.SettingsRead,
+                ["playsets"] = McpCapabilityCatalog.PlaySetsRead,
+                ["settings"] = McpCapabilityCatalog.SettingsRead,
             },
-            ["writeMode"] = "change-plan-requires-ui-approval",
+            ["writeMode"] = "direct-write-via-running-app",
+            ["note"] = "写入工具由运行中的 PdxNext 执行；启动器未运行时写工具会返回 APP_NOT_RUNNING。",
         };
     }
 
@@ -339,9 +304,8 @@ internal sealed class McpTools
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["name"] = set.Name,
-                    ["isActive"] = set.IsActive ? "true" : "false",
-                },
-                set.Name))
+                    ["isActive"] = McpPageValueText.Bool(set.IsActive),
+                }))
             .ToArray();
         return SnapshotJson(McpPageSnapshotPaging.Slice(
             "playsets",
@@ -359,56 +323,6 @@ internal sealed class McpTools
         return SnapshotJson(McpPageSnapshotSource.Settings(_settingsStore.Load(), offset, limit));
     }
 
-    private JsonNode CreateChangePlan(JsonObject arguments)
-    {
-        var domain = ReadString(arguments, "domain") ?? string.Empty;
-        var operation = ReadString(arguments, "operation") ?? string.Empty;
-        var gameId = ReadString(arguments, "gameId") ?? string.Empty;
-        var targetId = ReadString(arguments, "targetId") ?? string.Empty;
-        var expectedHash = ReadString(arguments, "expectedHash") ?? string.Empty;
-        if (arguments["patch"] is not JsonObject patchObject)
-        {
-            throw new McpToolException("缺少或无效的参数：patch");
-        }
-
-        var patch = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in patchObject)
-        {
-            if (pair.Value is not JsonValue value || !value.TryGetValue<string>(out var text))
-            {
-                throw new McpToolException("patch 的每一项都必须是字符串");
-            }
-
-            patch[pair.Key] = text;
-        }
-
-        // settings 域不接受游戏 id：AI 传「占位值」时必须说清楚，而不是静默改写成空。
-        var isSettingsDomain = string.Equals(domain, "settings", StringComparison.Ordinal);
-        if (isSettingsDomain && !string.IsNullOrWhiteSpace(gameId))
-        {
-            throw new McpToolException("settings 域的 gameId 必须为空字符串");
-        }
-
-        var request = new McpChangePlanRequest(domain, operation, gameId, targetId, patch, expectedHash);
-        var validation = McpChangePlanPolicy.Validate(request);
-        if (!validation.IsValid)
-        {
-            throw new McpToolException(
-                "变更计划未通过校验：" + validation.ErrorCode
-                + (validation.ErrorCode == "PLAN_GAME_NOT_ALLOWED" ? "（settings 域的 gameId 必须为空）" : string.Empty));
-        }
-
-        var plan = _changePlans.CreatePlan(request, _authorizedKey?.KeyId ?? "legacy", DateTimeOffset.UtcNow);
-        _changePlans.UpdateStatus(plan.Id, McpChangePlanStatus.Validated, "mcp");
-        _changePlans.UpdateStatus(plan.Id, McpChangePlanStatus.AwaitingApproval, "mcp");
-        return new JsonObject
-        {
-            ["status"] = "awaiting_ui_approval",
-            ["planId"] = plan.Id,
-            ["hint"] = "在 PdxNext 设置 → MCP → 变更计划中查看并确认。",
-        };
-    }
-
     private static JsonObject SnapshotJson(McpPageSnapshot snapshot)
     {
         var rows = new JsonArray();
@@ -424,7 +338,6 @@ internal sealed class McpTools
             {
                 ["id"] = row.Id,
                 ["values"] = values,
-                ["expectedHash"] = row.ExpectedHash,
             });
         }
 
