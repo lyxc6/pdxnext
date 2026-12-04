@@ -259,7 +259,7 @@ internal sealed class McpServer
         var arguments = parameters["arguments"] as JsonObject ?? new JsonObject();
         try
         {
-            if (!IsToolAuthorized(name, arguments, snapshot))
+            if (!IsToolAuthorized(name, snapshot))
             {
                 errorCode = "FORBIDDEN";
                 throw new McpProtocolException(-32003, "访问密钥未授权调用 " + name);
@@ -371,22 +371,18 @@ internal sealed class McpServer
                     : string.Join('|', snapshot.AuthorizedKey.Capabilities)
                 : "兼容模式（只读）";
 
-    private JsonArray FilterTools(JsonArray tools, McpAuthorizationSnapshot snapshot)
+    private static JsonArray FilterTools(JsonArray tools, McpAuthorizationSnapshot snapshot)
     {
-        if (snapshot.AuthorizedKey is null)
-        {
-            return tools;
-        }
-
+        // 兼容模式没有密钥，但只读授权仍然要过滤：写工具不能因为「没有密钥」就全部露出。
         var filtered = new JsonArray();
         foreach (var node in tools)
         {
             if (node is JsonObject tool
                 && tool["name"] is JsonValue value
                 && value.TryGetValue<string>(out var name)
-                && IsToolAuthorized(name, null, snapshot))
+                && IsToolAuthorized(name, snapshot))
             {
-                filtered.Add(node.DeepClone());
+                filtered.Add((JsonObject)node.DeepClone());
             }
         }
 
@@ -395,30 +391,20 @@ internal sealed class McpServer
 
     /// <summary>
     /// 带密钥时按能力过滤工具；兼容模式只暴露读取工具，写入必须由密钥显式授予。
-    /// 变更计划先按工具名露出，调用时再按 domain 细判，避免 AI 看到用不了的跨域计划工具。
     /// </summary>
-    private static bool IsToolAuthorized(
-        string name,
-        JsonObject? arguments,
-        McpAuthorizationSnapshot snapshot)
+    private static bool IsToolAuthorized(string name, McpAuthorizationSnapshot snapshot)
     {
-        var authorization = snapshot.AuthorizedKey
-            ?? (snapshot.AccessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
-        if (authorization is null)
+        // 已停用的工具不需要授权：让它走到工具层，给出「这个工具已移除，请改用…」的明确
+        // 说明，而不是让 AI 收到笼统的「未授权」然后反复重试。
+        if (string.Equals(name, "create_change_plan", StringComparison.Ordinal))
         {
-            return false;
+            return true;
         }
 
-        var domain = name == "create_change_plan"
-            ? ReadStringArgument(arguments, "domain")
-            : null;
-        return authorization.Allows(name, domain);
+        var authorization = snapshot.AuthorizedKey
+            ?? (snapshot.AccessState == McpAccessState.Legacy ? McpLegacyAuthorization.Instance : null);
+        return authorization is not null && authorization.Allows(name);
     }
-
-    private static string? ReadStringArgument(JsonObject? arguments, string name) =>
-        arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text)
-            ? text
-            : null;
 
     private void WriteResult(JsonNode? id, JsonNode result)
     {

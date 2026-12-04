@@ -14,17 +14,29 @@ public static class McpToolCatalogChecks
         var capability = McpToolCatalog.Find("mcp_describe_capabilities");
         var playsets = McpToolCatalog.Find("get_playsets_page");
         var settings = McpToolCatalog.Find("get_settings_page");
-        var createPlan = McpToolCatalog.Find("create_change_plan");
-        var applyPlan = McpToolCatalog.Find("apply_change_plan");
+        var setSetting = McpToolCatalog.Find("set_setting");
+        var createPlaySet = McpToolCatalog.Find("create_play_set");
 
         ChecksContext.Check("能力发现工具在目录中", capability is not null);
         ChecksContext.Check("播放集只读工具在目录中", playsets is not null);
         ChecksContext.Check("设置只读工具在目录中", settings is not null);
-        ChecksContext.Check("创建计划工具在目录中", createPlan is not null);
-        ChecksContext.Check("不存在直接执行工具", applyPlan is null);
-        ChecksContext.Check("播放集工具要求读取权限", playsets?.RequiredScope == McpPermissionScopes.PlaySetsRead);
-        ChecksContext.Check("设置工具要求读取权限", settings?.RequiredScope == McpPermissionScopes.SettingsRead);
-        ChecksContext.Check("创建计划工具要求安全写入权限", createPlan?.RequiredScope == McpPermissionScopes.PlaySetsWriteSafe);
+        ChecksContext.Check("设置写入工具在目录中", setSetting is not null);
+        ChecksContext.Check("播放集写入工具在目录中", createPlaySet is not null);
+        ChecksContext.Check(
+            "变更计划工具已移除",
+            McpToolCatalog.Find("create_change_plan") is null
+            && McpToolCatalog.Find("apply_change_plan") is null);
+        ChecksContext.Check("播放集工具要求读取能力", playsets?.Capability == McpCapabilityCatalog.PlaySetsRead);
+        ChecksContext.Check("设置工具要求读取能力", settings?.Capability == McpCapabilityCatalog.SettingsRead);
+        ChecksContext.Check("设置写工具要求设置写能力", setSetting?.Capability == McpCapabilityCatalog.SettingsWrite);
+        ChecksContext.Check("播放集写工具要求播放集写能力", createPlaySet?.Capability == McpCapabilityCatalog.PlaySetsWrite);
+        ChecksContext.Check(
+            "每个工具都能被目录里的某项能力放行",
+            McpToolCatalog.Tools.All(tool => McpCapabilityCatalog.CapabilityFor(tool.Name) is not null));
+        ChecksContext.Check(
+            "写工具的风险标记与能力一致",
+            McpToolCatalog.Tools.All(tool =>
+                (tool.Risk == McpToolRisk.Write) == McpCapabilityCatalog.IsWriteTool(tool.Name)));
         ChecksContext.Check("工具名无重复", McpToolCatalog.Tools.Count == McpToolCatalog.Tools.Select(tool => tool.Name).Distinct().Count());
 
         // 调用记录与工具筛选都要显示「本地化名 · 机器名」，目录里每个工具必须在两种语言里都有短名。

@@ -70,6 +70,8 @@ public sealed partial class SaveBackupsPage : Page
             }
 
             SyncQuotaBox();
+            AppServices.McpSaveBackupsChanged -= OnMcpSaveBackupsChanged;
+            AppServices.McpSaveBackupsChanged += OnMcpSaveBackupsChanged;
             await ReloadAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -84,7 +86,22 @@ public sealed partial class SaveBackupsPage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        AppServices.McpSaveBackupsChanged -= OnMcpSaveBackupsChanged;
         _lifetime.Cancel();
+    }
+
+    private void OnMcpSaveBackupsChanged(object? sender, string gameId)
+    {
+        if (_request?.Game is { } game
+            && !string.Equals(game.GameId, gameId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!DispatcherQueue.TryEnqueue(() => _ = ReloadAsync()))
+        {
+            AppServices.Logger.Warn("SaveBackupsPage 无法派发 MCP 备份变更事件");
+        }
     }
 
     private void OnBackClick(object sender, RoutedEventArgs e) =>

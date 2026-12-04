@@ -2036,50 +2036,6 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Padding="12"
-                                CornerRadius="8"
-                                BorderThickness="1"
-                                BorderBrush="{ThemeResource PdxCardStrokeBrush}"
-                                Background="{ThemeResource PdxCardBackgroundBrush}"
-                                AutomationProperties.AutomationId="expMcpChangePlans"
-                                Visibility="{x:Bind svc:XamlVisibility.FromBool(ViewModel.HasMcpChangePlans), Mode=OneWay}">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="{x:Bind L.SettingsMcpChangePlans, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="{x:Bind L.SettingsMcpChangePlanHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
-                                <Button Content="{x:Bind L.SettingsMcpRefreshPlans, Mode=OneWay}"
-                                        Click="OnRefreshMcpPlansClick"
-                                        AutomationProperties.AutomationId="btnRefreshMcpPlans" />
-                                <TextBlock Text="{x:Bind L.SettingsMcpNoChangePlans, Mode=OneWay}"
-                                           Style="{StaticResource SettingsHintTextStyle}"
-                                           Visibility="{x:Bind svc:XamlVisibility.FromBoolInverse(ViewModel.HasMcpChangePlans), Mode=OneWay}" />
-                                <ItemsControl ItemsSource="{x:Bind ViewModel.McpChangePlans, Mode=OneWay}"
-                                              AutomationProperties.AutomationId="lstMcpChangePlans">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="mcp:McpChangePlan">
-                                            <Grid Padding="12,8" ColumnSpacing="8">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Text="{x:Bind Operation}" FontFamily="Consolas" />
-                                                    <TextBlock Text="{x:Bind TargetId}" Style="{StaticResource CaptionTextBlockStyle}" />
-                                                    <TextBlock Text="{x:Bind svc:McpPlanText.Status(Status)}" Style="{StaticResource CaptionTextBlockStyle}" />
-                                                    <TextBlock Text="{x:Bind svc:McpPlanText.Describe(Domain, GameId, TargetId, Patch)}"
-                                                               TextWrapping="Wrap"
-                                                               Style="{StaticResource CaptionTextBlockStyle}" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <Button Content="{x:Bind svc:McpPlanText.ApproveText()}" Click="OnApproveMcpPlanClick" Tag="{x:Bind Id}" AutomationProperties.AutomationId="btnApproveMcpPlan" />
-                                                    <Button Content="{x:Bind svc:McpPlanText.RejectText()}" Click="OnRejectMcpPlanClick" Tag="{x:Bind Id}" AutomationProperties.AutomationId="btnRejectMcpPlan" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-
 
                         <Border Padding="12"
                                 CornerRadius="8"

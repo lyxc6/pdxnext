@@ -36,10 +36,6 @@ public sealed class SettingsViewModel : LocalizedObservableObject
 
     public ObservableCollection<McpCallRowViewModel> McpRecentCalls { get; } = new();
 
-    public ObservableCollection<McpChangePlan> McpChangePlans { get; } = new();
-
-    public bool HasMcpChangePlans => McpChangePlans.Count > 0;
-
     public IReadOnlyList<string> McpClientKinds { get; } = McpClientCatalog.All
         .Select(client => client.DisplayName)
         .ToArray();
@@ -75,74 +71,19 @@ public sealed class SettingsViewModel : LocalizedObservableObject
         }
     }
 
-    public void RefreshMcpChangePlans()
+    /// <summary>MCP 写命令改了某个设置项后，从 UI 线程刷新绑定与 MCP 概览。</summary>
+    public void RefreshAfterMcpSettingChange(string key)
     {
-        if (!AppServices.IsInitialized)
+        if (string.IsNullOrWhiteSpace(key))
         {
+            OnPropertyChanged(string.Empty);
             return;
         }
 
-        try
-        {
-            McpChangePlans.Clear();
-            foreach (var plan in new McpChangePlanStore(AppServices.Database).List())
-            {
-                McpChangePlans.Add(plan);
-            }
-
-            OnPropertyChanged(nameof(HasMcpChangePlans));
-        }
-        catch (Exception exception)
-        {
-            AppServices.Logger.Warn("读取 MCP 变更计划失败：" + exception.Message);
-        }
-    }
-
-    public async Task<bool> ApproveMcpChangePlanAsync(string planId)
-    {
-        if (!AppServices.IsInitialized)
-        {
-            return false;
-        }
-
-        var store = new McpChangePlanStore(AppServices.Database);
-        var plan = store.Get(planId);
-        if (plan is null
-            || plan.Status != McpChangePlanStatus.AwaitingApproval
-            || McpChangePlanPolicy.IsExpired(plan, DateTimeOffset.UtcNow))
-        {
-            RefreshMcpChangePlans();
-            return false;
-        }
-
-        if (!store.UpdateStatus(planId, McpChangePlanStatus.Approved, "app"))
-        {
-            RefreshMcpChangePlans();
-            return false;
-        }
-
-        var applied = await McpChangePlanExecutor.ApplyAsync(
-            plan,
-            AppServices.GameCatalog,
-            AppServices.PlaySets,
-            AppServices.Settings,
-            AppServices.SettingsStore).ConfigureAwait(true);
-        store.UpdateStatus(planId, applied ? McpChangePlanStatus.Applied : McpChangePlanStatus.Failed, "app");
-        RefreshMcpChangePlans();
-        return applied;
-    }
-
-    public bool RejectMcpChangePlan(string planId)
-    {
-        if (!AppServices.IsInitialized)
-        {
-            return false;
-        }
-
-        var result = new McpChangePlanStore(AppServices.Database)
-            .UpdateStatus(planId, McpChangePlanStatus.Rejected, "app");
-        RefreshMcpChangePlans();
-        return result;
+        OnPropertyChanged(key);
+        OnPropertyChanged(nameof(HasMcpWriteCapability));
+        OnPropertyChanged(nameof(McpPermissionModeText));
+        RefreshMcpPermissions();
     }
 
     public bool SetMcpAccessKeyEnabled(string id, bool enabled) =>
@@ -212,8 +153,10 @@ public sealed class SettingsViewModel : LocalizedObservableObject
     public bool HasMcpWriteCapability =>
         McpAccessKeys.Any(key =>
             key.CapabilityList.Contains(McpCapabilityCatalog.UploadWrite, StringComparer.Ordinal)
-            || key.CapabilityList.Contains(McpCapabilityCatalog.PlaySetsPlan, StringComparer.Ordinal)
-            || key.CapabilityList.Contains(McpCapabilityCatalog.SettingsPlan, StringComparer.Ordinal));
+            || key.CapabilityList.Contains(McpCapabilityCatalog.PlaySetsWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.SettingsWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.WorkshopWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.SavesWrite, StringComparer.Ordinal));
 
     /// <summary>
     /// 概览的「服务状态」：真实探测结果优先，没探测过就显示「未检测」。

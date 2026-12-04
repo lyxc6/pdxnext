@@ -44,10 +44,8 @@ public static class McpToolRiskText
     /// </summary>
     public static string CapabilityGrant(string toolName)
     {
-        var plans = toolName == "create_change_plan";
         var labels = McpCapabilityCatalog.All
             .Where(capability => McpCapabilityCatalog.AllowsTool(capability, toolName))
-            .Where(capability => !plans || capability is McpCapabilityCatalog.PlaySetsPlan or McpCapabilityCatalog.SettingsPlan)
             .Select(McpKeyEditorViewModel.CapabilityLabel)
             .ToArray();
         return labels.Length == 0

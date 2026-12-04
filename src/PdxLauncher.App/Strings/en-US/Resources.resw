@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -4494,11 +4494,56 @@ Applying still backs up the original file first, but the backup cannot be verifi
   <data name="SettingsMcpToolNameGetSettingsPage" xml:space="preserve">
     <value>Read settings page</value>
   </data>
-  <data name="SettingsMcpToolNameCreateChangePlan" xml:space="preserve">
-    <value>Create change plan</value>
+  <data name="SettingsMcpToolNameGetPlaySetDetail" xml:space="preserve">
+    <value>Read play set detail</value>
+  </data>
+  <data name="SettingsMcpToolNameGetSaveBackups" xml:space="preserve">
+    <value>List save backups</value>
+  </data>
+  <data name="SettingsMcpToolNameGetWorkshopSubscription" xml:space="preserve">
+    <value>Read subscription state</value>
+  </data>
+  <data name="SettingsMcpToolNameSetSetting" xml:space="preserve">
+    <value>Change a setting</value>
+  </data>
+  <data name="SettingsMcpToolNameCreatePlaySet" xml:space="preserve">
+    <value>Create play set</value>
+  </data>
+  <data name="SettingsMcpToolNameRenamePlaySet" xml:space="preserve">
+    <value>Rename play set</value>
+  </data>
+  <data name="SettingsMcpToolNameDeletePlaySet" xml:space="preserve">
+    <value>Delete play set</value>
+  </data>
+  <data name="SettingsMcpToolNameSetActivePlaySet" xml:space="preserve">
+    <value>Activate play set</value>
+  </data>
+  <data name="SettingsMcpToolNameSetModEnabled" xml:space="preserve">
+    <value>Enable or disable mod</value>
+  </data>
+  <data name="SettingsMcpToolNameSetModOrder" xml:space="preserve">
+    <value>Reorder mods</value>
+  </data>
+  <data name="SettingsMcpToolNameSetDlcEnabled" xml:space="preserve">
+    <value>Enable or disable DLC</value>
+  </data>
+  <data name="SettingsMcpToolNameSubscribeWorkshopItem" xml:space="preserve">
+    <value>Subscribe workshop item</value>
+  </data>
+  <data name="SettingsMcpToolNameUnsubscribeWorkshopItem" xml:space="preserve">
+    <value>Unsubscribe workshop item</value>
+  </data>
+  <data name="SettingsMcpToolNameCreateSaveBackup" xml:space="preserve">
+    <value>Create save backup</value>
+  </data>
+  <data name="SettingsMcpToolNameRestoreSaveBackup" xml:space="preserve">
+    <value>Restore save backup</value>
+  </data>
+  <data name="SettingsMcpToolNameDeleteSaveBackup" xml:space="preserve">
+    <value>Delete save backup</value>
   </data>
   <data name="SettingsMcpToolSummary" xml:space="preserve">
-    <value>Each row lists the capability that grants the tool; check them per access key. MCP never publishes mods.</value>
+    <value>Each row lists the capability that grants the tool; check them per access key. Write tools run in the launcher; MCP never publishes mods.</value>
   </data>
   <data name="SettingsMcpToolAlways" xml:space="preserve">
     <value>(no matching capability; never available)</value>
@@ -6376,7 +6421,7 @@ Applying still backs up the original file first, but the backup cannot be verifi
     <value>3. Choose read-only or an access key</value>
   </data>
   <data name="McpGuideAuthReadOnly" xml:space="preserve">
-    <value>Read-only: no key is required. AI can view games, mods, playsets and whitelisted settings, but cannot write drafts or create change plans.</value>
+    <value>Read-only: no key is required. AI can view games, mods, playsets and whitelisted settings, but cannot write drafts or change any data.</value>
   </data>
   <data name="McpGuideAuthKey" xml:space="preserve">
     <value>Authorized: return to Settings → MCP → Access keys, create a key and select only the capabilities you need. Come back here to copy the key separately.</value>
@@ -6690,18 +6735,6 @@ then call list_games to verify. Do not add --draft-write.</value>
   <data name="CrashSessionEndedMessage" xml:space="preserve">
     <value>This session had {0} error(s). See Crash Analysis → This game session.</value>
   </data>
-  <data name="SettingsMcpChangePlans" xml:space="preserve">
-    <value>AI change plans</value>
-  </data>
-  <data name="SettingsMcpChangePlanHint" xml:space="preserve">
-    <value>AI can only propose plans. Review the operation, target, and fields before approving. Approval only authorizes the app to execute; the launcher performs the actual write.</value>
-  </data>
-  <data name="SettingsMcpApprovePlan" xml:space="preserve">
-    <value>Approve</value>
-  </data>
-  <data name="SettingsMcpRejectPlan" xml:space="preserve">
-    <value>Reject</value>
-  </data>
   <data name="CommonAll" xml:space="preserve">
     <value>All</value>
   </data>
@@ -6737,36 +6770,6 @@ then call list_games to verify. Do not add --draft-write.</value>
   </data>
   <data name="SettingsMcpDeleteKey" xml:space="preserve">
     <value>Delete</value>
-  </data>
-  <data name="SettingsMcpRefreshPlans" xml:space="preserve">
-    <value>Refresh plans</value>
-  </data>
-  <data name="SettingsMcpNoChangePlans" xml:space="preserve">
-    <value>No pending change plans</value>
-  </data>
-  <data name="SettingsMcpPlanDraft" xml:space="preserve">
-    <value>Draft</value>
-  </data>
-  <data name="SettingsMcpPlanValidated" xml:space="preserve">
-    <value>Validated</value>
-  </data>
-  <data name="SettingsMcpPlanAwaiting" xml:space="preserve">
-    <value>Awaiting your approval</value>
-  </data>
-  <data name="SettingsMcpPlanApproved" xml:space="preserve">
-    <value>Approved, pending execution</value>
-  </data>
-  <data name="SettingsMcpPlanApplied" xml:space="preserve">
-    <value>Applied</value>
-  </data>
-  <data name="SettingsMcpPlanRejected" xml:space="preserve">
-    <value>Rejected</value>
-  </data>
-  <data name="SettingsMcpPlanExpired" xml:space="preserve">
-    <value>Expired</value>
-  </data>
-  <data name="SettingsMcpPlanFailed" xml:space="preserve">
-    <value>Failed</value>
   </data>
   <data name="SettingsMcpExportCopied" xml:space="preserve">
     <value>Call history copied to clipboard</value>
@@ -6826,7 +6829,7 @@ then call list_games to verify. Do not add --draft-write.</value>
     <value>Permissions</value>
   </data>
   <data name="SettingsMcpKeyCapabilitiesHint" xml:space="preserve">
-    <value>Grouped by area. “Propose changes” only lets the AI submit a change plan; nothing is applied until you confirm it in the launcher.</value>
+    <value>Tick read or write per area. Write operations run in the launcher; grant only what the key really needs.</value>
   </data>
   <data name="SettingsMcpKeySectionDanger" xml:space="preserve">
     <value>Key maintenance</value>
@@ -6865,7 +6868,7 @@ then call list_games to verify. Do not add --draft-write.</value>
     <value>Copy it now into the matching AI client. It cannot be viewed again after you close or leave this page.</value>
   </data>
   <data name="SettingsMcpKeyWriteWarning" xml:space="preserve">
-    <value>This key can write: the AI may edit upload drafts, or submit change plans you must confirm in the launcher. MCP never publishes mods by itself.</value>
+    <value>This key can change data: the AI may edit upload drafts, settings, play sets, workshop subscriptions or save backups. MCP never publishes mods.</value>
   </data>
   <data name="SettingsMcpKeyPrefixNew" xml:space="preserve">
     <value>Generated on save</value>
@@ -6940,13 +6943,13 @@ then call list_games to verify. Do not add --draft-write.</value>
     <value>Read play sets</value>
   </data>
   <data name="SettingsMcpCapPlaySetsReadDesc" xml:space="preserve">
-    <value>Read play set lists for a game (get_playsets_page).</value>
+    <value>Read play set lists and the mod / DLC rows of one play set.</value>
   </data>
-  <data name="SettingsMcpCapPlaySetsPlan" xml:space="preserve">
-    <value>Propose play set changes</value>
+  <data name="SettingsMcpCapPlaySetsWrite" xml:space="preserve">
+    <value>Modify play sets</value>
   </data>
-  <data name="SettingsMcpCapPlaySetsPlanDesc" xml:space="preserve">
-    <value>Submit change plans to create or rename play sets and enable or disable mods, applied after you confirm them on the MCP page.</value>
+  <data name="SettingsMcpCapPlaySetsWriteDesc" xml:space="preserve">
+    <value>Create, rename, delete or activate play sets; toggle mods, mod order and DLCs; executed by the running launcher.</value>
   </data>
   <data name="SettingsMcpCapGroupSettings" xml:space="preserve">
     <value>Settings</value>
@@ -6955,13 +6958,31 @@ then call list_games to verify. Do not add --draft-write.</value>
     <value>Read settings</value>
   </data>
   <data name="SettingsMcpCapSettingsReadDesc" xml:space="preserve">
-    <value>Read public launcher settings (get_settings_page); excludes keys, proxy and account data.</value>
+    <value>Read public launcher settings; excludes keys, proxy and account data.</value>
   </data>
-  <data name="SettingsMcpCapSettingsPlan" xml:space="preserve">
-    <value>Propose settings changes</value>
+  <data name="SettingsMcpCapSettingsWrite" xml:space="preserve">
+    <value>Modify settings</value>
   </data>
-  <data name="SettingsMcpCapSettingsPlanDesc" xml:space="preserve">
-    <value>Submit change plans for allowlisted settings, applied after you confirm them on the MCP page.</value>
+  <data name="SettingsMcpCapSettingsWriteDesc" xml:space="preserve">
+    <value>Change whitelisted settings; credentials and MCP's own permission switches are not writable.</value>
+  </data>
+  <data name="SettingsMcpCapGroupWorkshop" xml:space="preserve">
+    <value>Workshop</value>
+  </data>
+  <data name="SettingsMcpCapWorkshopWrite" xml:space="preserve">
+    <value>Subscribe workshop items</value>
+  </data>
+  <data name="SettingsMcpCapWorkshopWriteDesc" xml:space="preserve">
+    <value>Subscribe or unsubscribe workshop items through Steam; requires direct subscribe to be enabled in settings.</value>
+  </data>
+  <data name="SettingsMcpCapGroupSaves" xml:space="preserve">
+    <value>Save backups</value>
+  </data>
+  <data name="SettingsMcpCapSavesWrite" xml:space="preserve">
+    <value>Manage save backups</value>
+  </data>
+  <data name="SettingsMcpCapSavesWriteDesc" xml:space="preserve">
+    <value>List, create, restore and delete save backups; deleting a backup cannot be undone.</value>
   </data>
   <data name="ModlibQuickAddToActivePlaySet" xml:space="preserve">
     <value>Add to current play set</value>

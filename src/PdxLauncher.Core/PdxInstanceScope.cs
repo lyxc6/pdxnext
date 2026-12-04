@@ -31,6 +31,9 @@ public static class PdxInstanceScope
     /// <summary>同会话内激活管道的名字前缀（NamedPipe 自带会话内可见性，不加 Local 前缀）。</summary>
     public const string PipeNamePrefix = "PdxNext.App.Activate";
 
+    /// <summary>MCP 写命令管道的名字前缀；与激活管道分开，避免两条协议串线。</summary>
+    public const string CommandPipeNamePrefix = "PdxNext.App.Command";
+
     /// <summary>
     /// 安装器 <c>AppMutex</c> 读的就是这个名字，**不能改**：它由
     /// <c>installer/PdxNext.iss</c> 与本文件的常量共同钉住，改一边就断。
@@ -68,6 +71,19 @@ public static class PdxInstanceScope
     /// <summary>作用域激活管道名（唤醒**同一目录**里已在运行的实例）。</summary>
     public static string PipeNameFor(string baseDirectory) =>
         PipeNamePrefix + "." + ScopeFor(baseDirectory);
+
+    /// <summary>MCP 写命令管道名（只连**同一数据根**里正在运行的启动器）。</summary>
+    /// <remarks>
+    /// 用数据根而不是程序目录做作用域：MCP 允许用 <c>--data-root</c> 指向别的库（自检、多份数据），
+    /// 这样即使同目录里有一个 App 在跑，也不会把写命令送进那份真实数据。
+    /// </remarks>
+    public static string CommandPipeNameForDataRoot(string dataRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
+        var full = Path.GetFullPath(dataRoot);
+        var normalized = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return CommandPipeNamePrefix + "." + Fnv1a64(normalized.ToUpperInvariant());
+    }
 
     /// <summary>
     /// FNV-1a 64 位，输出定长小写十六进制。

@@ -8,7 +8,7 @@ using PdxLauncher.Core.Mcp;
 /// MCP 访问密钥状态与展示值归一化自检。
 /// <para>
 /// 这两组规则是「页面看起来能用、实际全开」的根源：证书校验失败不能退化成兼容模式，
-/// 设置快照与计划 expectedHash 必须同源。断言钉死它们，避免再次静默回归。
+/// 读快照的展示值必须与写命令的反向解析同源。断言钉死它们，避免再次静默回归。
 /// </para>
 /// </summary>
 public static class McpAccessStateChecks
@@ -51,37 +51,19 @@ public static class McpAccessStateChecks
 
         var snapshot = McpPageSnapshotSource.Settings(settings, 0, 100);
         ChecksContext.Check(
-            "设置快照 13 个白名单字段都有非空展示值",
+            "设置快照覆盖全部可读字段",
             snapshot.Rows.Count == McpPageSnapshotSource.PublicSettingKeys.Count
-            && snapshot.Rows.All(row => row.Values["value"].Length > 0));
+            && snapshot.Rows.All(row => row.Values.ContainsKey("value") && row.Values.ContainsKey("writable")));
         ChecksContext.Check(
-            "快照 expectedHash 与展示值同源",
-            snapshot.Rows.All(row => string.Equals(row.Values["value"], row.ExpectedHash, StringComparison.Ordinal)));
-
-        var setSetting = new McpChangePlanRequest(
-            "settings",
-            "set_setting",
-            string.Empty,
-            nameof(AppSettings.AlwaysOnTop),
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["key"] = nameof(AppSettings.AlwaysOnTop),
-                ["value"] = "false",
-            },
-            "true");
-        ChecksContext.Check("设置域空 gameId 可建计划", McpChangePlanPolicy.Validate(setSetting).IsValid);
+            "设置快照标注哪些字段可写",
+            snapshot.Rows.All(row =>
+                row.Values["writable"] == (McpSettingCatalog.IsWritable(row.Id) ? "true" : "false")));
         ChecksContext.Check(
-            "设置域带游戏 id 被拒绝",
-            McpChangePlanPolicy.Validate(setSetting with { GameId = "ck3" }).ErrorCode == "PLAN_GAME_NOT_ALLOWED");
-
-        var createPlaySet = new McpChangePlanRequest(
-            "playsets",
-            "create_play_set",
-            "victoria3",
-            "unused",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["name"] = "新集" },
-            string.Empty);
-        ChecksContext.Check("新建播放集可建计划", McpChangePlanPolicy.Validate(createPlaySet).IsValid);
+            "凭据与权限开关可读不可写",
+            McpSettingCatalog.IsReadable(nameof(AppSettings.McpEnabled))
+            && !McpSettingCatalog.IsWritable(nameof(AppSettings.McpEnabled))
+            && !McpSettingCatalog.IsReadable(nameof(AppSettings.TranslateApiKey))
+            && !McpSettingCatalog.IsReadable(nameof(AppSettings.ProxyUrl)));
 
         return ChecksContext.Failures == before ? 0 : 1;
     }

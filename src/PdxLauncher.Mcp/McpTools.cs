@@ -12,6 +12,7 @@ using PdxLauncher.Core.Games;
 using PdxLauncher.Core.Infrastructure;
 using PdxLauncher.Core.Mcp;
 using PdxLauncher.Core.ModStudio;
+using PdxLauncher.Core.Saves;
 using PdxLauncher.Core.Playsets;
 using PdxLauncher.Core.Storage;
 using PdxLauncher.Core.Steam;
@@ -37,11 +38,13 @@ internal sealed class McpTools
     private readonly GameCatalog _gameCatalog;
     private readonly ModCatalog _modCatalog;
     private readonly PdxDatabase _database;
-    private readonly McpChangePlanStore _changePlans;
     private readonly PlaySetStoreRouter _playSetRouter;
     private readonly AppSettingsStore _settingsStore;
+    private readonly ISaveGameBackupService _backups;
+    private readonly McpCommandPipe _commandPipe;
     private readonly bool _legacyReadOnly;
     private McpAuthorizedKey? _authorizedKey;
+    private string? _accessToken;
 
     private IReadOnlyList<GameInstallation>? _gameCache;
     private readonly Dictionary<string, IReadOnlyList<ModCandidate>> _modCache =
@@ -69,12 +72,16 @@ internal sealed class McpTools
         _modCatalog = new ModCatalog(fileSystem, logger);
         _legacyReadOnly = legacyReadOnly;
         _database = new PdxDatabase(fileSystem, logger, Path.Combine(dataRoot, PdxDatabase.FileName));
-        _changePlans = new McpChangePlanStore(_database);
         var clock = new SystemClock();
         var documents = new SqliteJsonDocumentStore(_database, logger, clock);
         _settingsStore = new AppSettingsStore(documents, logger);
         _playSetRouter = new PlaySetStoreRouter(fileSystem, logger, clock, _database, _modCatalog, new DlcCatalog(fileSystem, logger));
+        _backups = new SaveBackupService(fileSystem, logger, dataRoot);
+        _commandPipe = new McpCommandPipe(dataRoot);
     }
+
+    /// <summary>协议层在认证成功后设置：写命令要用原始 token 让 App 二次认证。</summary>
+    public void SetAccessToken(string? token) => _accessToken = token;
 
     /// <summary>tools/list 的返回。</summary>
     public JsonArray ListTools()
@@ -136,13 +143,44 @@ internal sealed class McpTools
 
             Tool(
                 "get_settings_page",
-                "读取设置页中可公开的设置项；不返回密钥、代理凭据、翻译 API key 或账号信息。",
+                "读取设置页中可公开的设置项；每行带 writable 标记；不返回密钥、代理凭据、翻译 API key 或账号信息。",
                 Schema(
                     new JsonObject
                     {
                         ["offset"] = Property("integer", "分页起点，默认 0。"),
                         ["limit"] = Property("integer", "每页条数，默认 20，最大 100。"),
                     })),
+
+            Tool(
+                "get_play_set_detail",
+                "读取某个播放集的 Mod 行与 DLC 行；写 Mod / DLC 之前先取这里的 id。",
+                Schema(
+                    new JsonObject
+                    {
+                        ["gameId"] = Property("string", "游戏 id；留空时取当前游戏。"),
+                        ["playSetId"] = Property("string", "播放集 id（get_playsets_page 返回的 id）。"),
+                    },
+                    "playSetId")),
+
+            Tool(
+                "get_save_backups",
+                "列出某款游戏的存档备份（文件名、大小、时间、sha256）。",
+                Schema(
+                    new JsonObject
+                    {
+                        ["gameId"] = Property("string", "游戏 id；留空时取当前游戏。"),
+                    })),
+
+            Tool(
+                "get_workshop_subscription",
+                "通过运行中的启动器读取某个工坊条目的实时订阅状态；需要先打开启动器。",
+                Schema(
+                    new JsonObject
+                    {
+                        ["gameId"] = Property("string", "游戏 id；留空时取当前游戏。"),
+                        ["itemId"] = Property("string", "工坊条目 id（publishedFileId）。"),
+                    },
+                    "itemId")),
 
         };
 
@@ -200,32 +238,165 @@ internal sealed class McpTools
                     },
                     "gameId",
                     "modPath")));
-
-            tools.Add(Tool(
-                "create_change_plan",
-                "创建需用户在 PdxNext 启动器确认的变更计划；只写计划，不直接修改业务数据。",
-                Schema(
-                    new JsonObject
-                    {
-                        ["domain"] = Property("string", "业务域：playsets 或 settings。"),
-                        ["operation"] = Property("string", "操作名：rename_play_set / create_play_set / set_mod_enabled / set_setting。"),
-                        ["gameId"] = Property("string", "游戏 id；设置域必须传空字符串，播放集域必填。"),
-                        ["targetId"] = Property("string", "目标对象 id；设置域传设置键。"),
-                        ["expectedHash"] = Property("string", "读取页面时得到的期望摘要；create_play_set 传空字符串。"),
-                        ["patch"] = new JsonObject
-                        {
-                            ["type"] = "object",
-                            ["description"] = "白名单字段到新值的映射。",
-                            ["additionalProperties"] = new JsonObject { ["type"] = "string" },
-                        },
-                    },
-                    "domain",
-                    "operation",
-                    "gameId",
-                    "targetId",
-                    "expectedHash",
-                    "patch")));
         }
+
+        // 写工具由运行中的 App 执行；tools/list 里是否暴露仍由密钥能力过滤（见 McpServer.FilterTools）。
+        tools.Add(Tool(
+            "set_setting",
+            "直接修改一个白名单设置项；由运行中的启动器执行。凭据与 MCP 权限开关不可写。",
+            Schema(
+                new JsonObject
+                {
+                    ["key"] = Property("string", "设置键；用 get_settings_page 查看，writable=true 的才可写。"),
+                    ["value"] = Property("string", "展示值文本（与 get_settings_page 读到的 value 同格式）。"),
+                },
+                "key", "value")));
+
+        tools.Add(Tool(
+            "create_play_set",
+            "在某款游戏下新建播放集；由运行中的启动器执行。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["name"] = Property("string", "新播放集名称。"),
+                },
+                "gameId", "name")));
+
+        tools.Add(Tool(
+            "rename_play_set",
+            "重命名播放集；由运行中的启动器执行。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                    ["name"] = Property("string", "新名称。"),
+                },
+                "gameId", "playSetId", "name")));
+
+        tools.Add(Tool(
+            "delete_play_set",
+            "删除播放集及其 Mod / DLC 行；活动播放集不允许删除。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                },
+                "gameId", "playSetId")));
+
+        tools.Add(Tool(
+            "set_active_play_set",
+            "激活播放集并重写游戏加载文件。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                },
+                "gameId", "playSetId")));
+
+        tools.Add(Tool(
+            "set_mod_enabled",
+            "在某个播放集里启用或禁用一条 Mod；id 来自 get_play_set_detail。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                    ["modId"] = Property("string", "mod id。"),
+                    ["enabled"] = Property("boolean", "true 启用 / false 禁用。"),
+                },
+                "gameId", "playSetId", "modId", "enabled")));
+
+        tools.Add(Tool(
+            "set_mod_order",
+            "调整某个播放集里 Mod 的加载顺序；modIds 必须是当前的全部 mod id。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                    ["modIds"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["items"] = new JsonObject { ["type"] = "string" },
+                        ["description"] = "按目标顺序排列的全部 mod id。",
+                    },
+                },
+                "gameId", "playSetId", "modIds")));
+
+        tools.Add(Tool(
+            "set_dlc_enabled",
+            "在某个播放集里启用或禁用一项 DLC；dlcId 来自 get_play_set_detail。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["playSetId"] = Property("string", "播放集 id。"),
+                    ["dlcId"] = Property("string", "DLC id。"),
+                    ["enabled"] = Property("boolean", "true 启用 / false 禁用。"),
+                },
+                "gameId", "playSetId", "dlcId", "enabled")));
+
+        tools.Add(Tool(
+            "subscribe_workshop_item",
+            "通过 Steam 订阅创意工坊条目；需要先在设置里打开工坊直连订阅。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id；留空时取当前游戏。"),
+                    ["itemId"] = Property("string", "工坊条目 id（publishedFileId）。"),
+                },
+                "itemId")));
+
+        tools.Add(Tool(
+            "unsubscribe_workshop_item",
+            "通过 Steam 取消订阅创意工坊条目，并清理本机内容。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id；留空时取当前游戏。"),
+                    ["itemId"] = Property("string", "工坊条目 id（publishedFileId）。"),
+                },
+                "itemId")));
+
+        tools.Add(Tool(
+            "create_save_backup",
+            "把某个存档文件备份到启动器的存档备份库。",
+            Schema(
+                new JsonObject
+                {
+                    ["gameId"] = Property("string", "游戏 id。"),
+                    ["sourcePath"] = Property("string", "存档文件全路径。"),
+                },
+                "gameId", "sourcePath")));
+
+        tools.Add(Tool(
+            "restore_save_backup",
+            "恢复一条存档备份；默认不覆盖同名存档。",
+            Schema(
+                new JsonObject
+                {
+                    ["backupPath"] = Property("string", "备份文件全路径或文件名，来自 get_save_backups。"),
+                    ["overwrite"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "true = 先把现有存档移入回收站再写回原名；默认 false。",
+                    },
+                },
+                "backupPath")));
+
+        tools.Add(Tool(
+            "delete_save_backup",
+            "删除一条存档备份及其 sidecar（不可撤销）。",
+            Schema(
+                new JsonObject
+                {
+                    ["backupPath"] = Property("string", "备份文件全路径或文件名，来自 get_save_backups。"),
+                },
+                "backupPath")));
 
         return tools;
     }
@@ -238,7 +409,8 @@ internal sealed class McpTools
     {
         try
         {
-            if (!IsToolAllowed(name, arguments))
+            var retired = string.Equals(name, "create_change_plan", StringComparison.Ordinal);
+            if (!retired && !IsToolAllowed(name))
             {
                 throw new McpToolException("工具 " + name + " 未在当前 MCP 密钥的权限中授权；可在设置 → MCP 里编辑密钥权限");
             }
@@ -254,7 +426,17 @@ internal sealed class McpTools
                 "mcp_describe_capabilities" => DescribeCapabilities(),
                 "get_playsets_page" => await GetPlaysetsPage(arguments, cancellationToken).ConfigureAwait(false),
                 "get_settings_page" => GetSettingsPage(arguments),
-                "create_change_plan" => CreateChangePlan(arguments),
+                "get_play_set_detail" => await GetPlaySetDetailAsync(arguments, cancellationToken).ConfigureAwait(false),
+                "get_save_backups" => await GetSaveBackupsAsync(arguments, cancellationToken).ConfigureAwait(false),
+                "get_workshop_subscription" => await ForwardAsync(name, arguments, cancellationToken).ConfigureAwait(false),
+                "set_setting" or "create_play_set" or "rename_play_set" or "delete_play_set"
+                    or "set_active_play_set" or "set_mod_enabled" or "set_mod_order" or "set_dlc_enabled"
+                    or "subscribe_workshop_item" or "unsubscribe_workshop_item"
+                    or "create_save_backup" or "restore_save_backup" or "delete_save_backup"
+                    => await ForwardAsync(name, arguments, cancellationToken).ConfigureAwait(false),
+                "create_change_plan" => throw new McpToolException(
+                    "create_change_plan 已停用：PdxNext 不再走「提交计划 → 用户批准」流程，"
+                    + "请直接调用对应的写入工具（如 set_setting、create_play_set）。"),
                 _ => throw new McpToolException("未知工具：" + name),
             };
 
@@ -279,44 +461,34 @@ internal sealed class McpTools
     /// 工具是否在当前密钥能力内。写入工具只认密钥能力，不再被全局开关二次压制；
     /// 兼容模式没有密钥，只放行 <see cref="McpLegacyAuthorization"/> 里的读取能力。
     /// </summary>
-    private bool IsToolAllowed(string name, JsonObject? arguments = null)
+    private bool IsToolAllowed(string name)
     {
-        var domain = name == "create_change_plan"
-            ? ReadString(arguments, "domain")
-            : null;
         var authorization = _authorizedKey ?? (_legacyReadOnly ? McpLegacyAuthorization.Instance : null);
-        return authorization is null || authorization.Allows(name, domain);
+        return authorization is null || authorization.Allows(name);
     }
 
-    /// <summary>由协议层在密钥认证成功后设置，用于记录计划的来源密钥。</summary>
+    /// <summary>由协议层在密钥认证成功后设置，用于记录写命令的来源密钥。</summary>
     public void SetAuthorizedKey(McpAuthorizedKey? authorizedKey) => _authorizedKey = authorizedKey;
 
-    private JsonNode DescribeCapabilities()
+    private static JsonNode DescribeCapabilities()
     {
         var scopes = new JsonArray();
-        foreach (var scope in new[]
-                 {
-                     McpPermissionScopes.UploadRead,
-                     McpPermissionScopes.UploadWrite,
-                     McpPermissionScopes.PlaySetsRead,
-                     McpPermissionScopes.PlaySetsWriteSafe,
-                     McpPermissionScopes.SettingsRead,
-                     McpPermissionScopes.SettingsWriteSafe,
-                 })
+        foreach (var capability in McpCapabilityCatalog.All)
         {
-            scopes.Add(scope);
+            scopes.Add(capability);
         }
 
         return new JsonObject
         {
-            ["schemaVersion"] = 1,
-            ["scopes"] = scopes,
+            ["schemaVersion"] = 2,
+            ["capabilities"] = scopes,
             ["pages"] = new JsonObject
             {
-                ["playsets"] = McpPermissionScopes.PlaySetsRead,
-                ["settings"] = McpPermissionScopes.SettingsRead,
+                ["playsets"] = McpCapabilityCatalog.PlaySetsRead,
+                ["settings"] = McpCapabilityCatalog.SettingsRead,
             },
-            ["writeMode"] = "change-plan-requires-ui-approval",
+            ["writeMode"] = "direct-write-via-running-app",
+            ["note"] = "写入工具由运行中的 PdxNext 执行；启动器未运行时写工具会返回 APP_NOT_RUNNING。",
         };
     }
 
@@ -339,9 +511,8 @@ internal sealed class McpTools
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["name"] = set.Name,
-                    ["isActive"] = set.IsActive ? "true" : "false",
-                },
-                set.Name))
+                    ["isActive"] = McpPageValueText.Bool(set.IsActive),
+                }))
             .ToArray();
         return SnapshotJson(McpPageSnapshotPaging.Slice(
             "playsets",
@@ -359,54 +530,122 @@ internal sealed class McpTools
         return SnapshotJson(McpPageSnapshotSource.Settings(_settingsStore.Load(), offset, limit));
     }
 
-    private JsonNode CreateChangePlan(JsonObject arguments)
+    /// <summary>读取一个播放集的 Mod / DLC 行，写工具需要的 id 都从这里取。</summary>
+    private async Task<JsonNode> GetPlaySetDetailAsync(JsonObject arguments, CancellationToken cancellationToken)
     {
-        var domain = ReadString(arguments, "domain") ?? string.Empty;
-        var operation = ReadString(arguments, "operation") ?? string.Empty;
         var gameId = ReadString(arguments, "gameId") ?? string.Empty;
-        var targetId = ReadString(arguments, "targetId") ?? string.Empty;
-        var expectedHash = ReadString(arguments, "expectedHash") ?? string.Empty;
-        if (arguments["patch"] is not JsonObject patchObject)
+        var playSetIdText = RequireString(arguments, "playSetId");
+        if (!Guid.TryParse(playSetIdText, out var playSetId))
         {
-            throw new McpToolException("缺少或无效的参数：patch");
+            throw new McpToolException("playSetId 必须是 GUID。");
         }
 
-        var patch = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in patchObject)
+        var games = await GetGamesAsync(cancellationToken).ConfigureAwait(false);
+        var game = string.IsNullOrWhiteSpace(gameId)
+            ? games.FirstOrDefault()
+            : games.FirstOrDefault(candidate => string.Equals(candidate.GameId, gameId, StringComparison.OrdinalIgnoreCase));
+        if (game is null)
         {
-            if (pair.Value is not JsonValue value || !value.TryGetValue<string>(out var text))
+            throw new McpToolException("找不到该游戏：" + gameId);
+        }
+
+        var sets = await _playSetRouter.GetPlaySetsAsync(game, cancellationToken).ConfigureAwait(false);
+        var set = sets.FirstOrDefault(candidate => candidate.Id == playSetId);
+        if (set is null)
+        {
+            throw new McpToolException("找不到该播放集：" + playSetIdText);
+        }
+
+        var mods = await _playSetRouter
+            .GetPlaySetModsAsync(game, playSetId, cancellationToken)
+            .ConfigureAwait(false);
+        var dlcs = await _playSetRouter
+            .GetPlaySetDlcsAsync(game, playSetId, cancellationToken)
+            .ConfigureAwait(false);
+
+        var modArray = new JsonArray();
+        foreach (var mod in mods.OrderBy(mod => mod.Position))
+        {
+            modArray.Add(new JsonObject
             {
-                throw new McpToolException("patch 的每一项都必须是字符串");
-            }
-
-            patch[pair.Key] = text;
+                ["modId"] = mod.ModId.ToString("D"),
+                ["name"] = mod.Name,
+                ["enabled"] = McpPageValueText.Bool(mod.Enabled),
+                ["position"] = mod.Position,
+            });
         }
 
-        // settings 域不接受游戏 id：AI 传「占位值」时必须说清楚，而不是静默改写成空。
-        var isSettingsDomain = string.Equals(domain, "settings", StringComparison.Ordinal);
-        if (isSettingsDomain && !string.IsNullOrWhiteSpace(gameId))
+        var dlcArray = new JsonArray();
+        foreach (var dlc in dlcs.OrderBy(dlc => dlc.DlcId, StringComparer.OrdinalIgnoreCase))
         {
-            throw new McpToolException("settings 域的 gameId 必须为空字符串");
+            dlcArray.Add(new JsonObject
+            {
+                ["dlcId"] = dlc.DlcId,
+                ["enabled"] = McpPageValueText.Bool(dlc.Enabled),
+            });
         }
 
-        var request = new McpChangePlanRequest(domain, operation, gameId, targetId, patch, expectedHash);
-        var validation = McpChangePlanPolicy.Validate(request);
-        if (!validation.IsValid)
-        {
-            throw new McpToolException(
-                "变更计划未通过校验：" + validation.ErrorCode
-                + (validation.ErrorCode == "PLAN_GAME_NOT_ALLOWED" ? "（settings 域的 gameId 必须为空）" : string.Empty));
-        }
-
-        var plan = _changePlans.CreatePlan(request, _authorizedKey?.KeyId ?? "legacy", DateTimeOffset.UtcNow);
-        _changePlans.UpdateStatus(plan.Id, McpChangePlanStatus.Validated, "mcp");
-        _changePlans.UpdateStatus(plan.Id, McpChangePlanStatus.AwaitingApproval, "mcp");
         return new JsonObject
         {
-            ["status"] = "awaiting_ui_approval",
-            ["planId"] = plan.Id,
-            ["hint"] = "在 PdxNext 设置 → MCP → 变更计划中查看并确认。",
+            ["gameId"] = game.GameId,
+            ["playSetId"] = playSetIdText,
+            ["name"] = set.Name,
+            ["isActive"] = McpPageValueText.Bool(set.IsActive),
+            ["mods"] = modArray,
+            ["dlcs"] = dlcArray,
         };
+    }
+
+    /// <summary>列出存档备份，供恢复 / 删除工具取 backupPath。</summary>
+    private async Task<JsonNode> GetSaveBackupsAsync(JsonObject arguments, CancellationToken cancellationToken)
+    {
+        var gameId = ReadString(arguments, "gameId") ?? string.Empty;
+        var entries = await _backups.ListBackupsAsync(gameId, cancellationToken).ConfigureAwait(false);
+        var array = new JsonArray();
+        foreach (var entry in entries)
+        {
+            array.Add(new JsonObject
+            {
+                ["backupPath"] = entry.BackupPath,
+                ["fileName"] = Path.GetFileName(entry.BackupPath),
+                ["gameId"] = entry.GameId,
+                ["originalFileName"] = entry.OriginalFileName,
+                ["sizeBytes"] = entry.SizeBytes,
+                ["sha256"] = entry.Sha256,
+                ["createdUtc"] = entry.CreatedUtc.ToString("O", CultureInfo.InvariantCulture),
+                ["degraded"] = McpPageValueText.Bool(entry.IsDegraded),
+            });
+        }
+
+        return new JsonObject { ["gameId"] = gameId, ["backups"] = array };
+    }
+
+    /// <summary>
+    /// 把命令转发给运行中的 App。App 会用原始 token 二次认证与复核能力，
+    /// 所以这里只需要保证「调用方密钥本来就能调这个工具」。
+    /// </summary>
+    private async Task<JsonNode> ForwardAsync(
+        string toolName,
+        JsonObject arguments,
+        CancellationToken cancellationToken)
+    {
+        var capability = McpCapabilityCatalog.CapabilityFor(toolName)
+            ?? throw new McpToolException("工具没有对应的能力映射：" + toolName);
+        var request = new McpCommandRequest(
+            Guid.NewGuid().ToString("N"),
+            toolName,
+            capability,
+            _accessToken ?? string.Empty,
+            (JsonObject)arguments.DeepClone());
+
+        var response = await _commandPipe.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.Ok)
+        {
+            throw new McpToolException(
+                "写操作未执行（" + response.ErrorCode + "）：" + response.Message);
+        }
+
+        return response.Data ?? new JsonObject { ["ok"] = true };
     }
 
     private static JsonObject SnapshotJson(McpPageSnapshot snapshot)
@@ -424,7 +663,6 @@ internal sealed class McpTools
             {
                 ["id"] = row.Id,
                 ["values"] = values,
-                ["expectedHash"] = row.ExpectedHash,
             });
         }
 

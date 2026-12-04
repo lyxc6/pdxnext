@@ -108,7 +108,7 @@ public static class SettingsMcpChecks
                 && mcpServer.Contains("MCP 工具已在 PdxNext 设置中关闭", StringComparison.Ordinal));
         ChecksContext.Check(
             "MCP 权限: 工具放行只看密钥能力",
-            mcpTools.Contains("private bool IsToolAllowed(string name, JsonObject? arguments = null)", StringComparison.Ordinal)
+            mcpTools.Contains("private bool IsToolAllowed(string name)", StringComparison.Ordinal)
                 && mcpTools.Contains("McpLegacyAuthorization.Instance", StringComparison.Ordinal)
                 && !mcpTools.Contains("_draftWriteEnabled", StringComparison.Ordinal));
         ChecksContext.Check(
@@ -173,9 +173,11 @@ public static class SettingsMcpChecks
             "设置 MCP: 最近调用空态使用反向可见性",
             settingsXaml.Contains("FromBoolInverse(ViewModel.HasMcpRecentCalls)", StringComparison.Ordinal));
         ChecksContext.Check(
-            "设置 MCP: 变更计划面板走 resw 文案",
-            settingsXaml.Contains("L.SettingsMcpChangePlans", StringComparison.Ordinal)
-                && !settingsXaml.Contains("Text=\"AI change plans\"", StringComparison.Ordinal));
+            "设置 MCP: 变更计划面板与其批准按钮已移除",
+            !settingsXaml.Contains("expMcpChangePlans", StringComparison.Ordinal)
+                && !settingsXaml.Contains("btnApproveMcpPlan", StringComparison.Ordinal)
+                && !settingsXaml.Contains("btnRejectMcpPlan", StringComparison.Ordinal)
+                && !settingsCode.Contains("OnApproveMcpPlanClick", StringComparison.Ordinal));
         ChecksContext.Check(
             "设置 MCP: 文档区工具名来自目录而不是手抄",
             docsControlXaml.Contains("ItemsSource=\"{x:Bind VisibleTools", StringComparison.Ordinal)

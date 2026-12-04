@@ -390,6 +390,24 @@ public static class AppServices
     public static void NotifyModEditorNavVisibilityChanged() =>
         ModEditorNavVisibilityChanged?.Invoke(null, EventArgs.Empty);
 
+    /// <summary>MCP 写命令改了设置（参数为设置键）。订阅方自己 marshal 到 UI 线程。</summary>
+    public static event EventHandler<string>? McpSettingsChanged;
+
+    /// <summary>MCP 写命令改了某款游戏的播放集（参数为 gameId）。</summary>
+    public static event EventHandler<string>? McpPlaySetsChanged;
+
+    /// <summary>MCP 写命令改了存档备份（参数为 gameId）。</summary>
+    public static event EventHandler<string>? McpSaveBackupsChanged;
+
+    /// <summary>MCP 改了设置项。</summary>
+    public static void NotifyMcpSettingsChanged(string key) => McpSettingsChanged?.Invoke(null, key);
+
+    /// <summary>MCP 改了播放集。</summary>
+    public static void NotifyMcpPlaySetsChanged(string gameId) => McpPlaySetsChanged?.Invoke(null, gameId);
+
+    /// <summary>MCP 改了存档备份。</summary>
+    public static void NotifyMcpSaveBackupsChanged(string gameId) => McpSaveBackupsChanged?.Invoke(null, gameId);
+
     /// <summary>冷启动阶段已发现的所有游戏。</summary>
     public static IReadOnlyList<GameInstallation> Games { get; private set; } = Array.Empty<GameInstallation>();
 

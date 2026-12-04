@@ -215,12 +215,12 @@
                                    TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <CheckBox Content="{x:Bind L.SettingsMcpCapPlaySetsPlan, Mode=OneWay}"
-                                  IsChecked="{x:Bind ViewModel.PlaySetsPlanEnabled, Mode=TwoWay}"
+                        <CheckBox Content="{x:Bind L.SettingsMcpCapPlaySetsWrite, Mode=OneWay}"
+                                  IsChecked="{x:Bind ViewModel.PlaySetsWriteEnabled, Mode=TwoWay}"
                                   Checked="OnCapabilityChecked"
                                   Unchecked="OnCapabilityChecked"
-                                  AutomationProperties.AutomationId="chkMcpCapPlaySetsPlan" />
-                        <TextBlock Text="{x:Bind L.SettingsMcpCapPlaySetsPlanDesc, Mode=OneWay}"
+                                  AutomationProperties.AutomationId="chkMcpCapPlaySetsWrite" />
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapPlaySetsWriteDesc, Mode=OneWay}"
                                    Margin="28,0,0,0"
                                    TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}"
@@ -239,12 +239,40 @@
                                    TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <CheckBox Content="{x:Bind L.SettingsMcpCapSettingsPlan, Mode=OneWay}"
-                                  IsChecked="{x:Bind ViewModel.SettingsPlanEnabled, Mode=TwoWay}"
+                        <CheckBox Content="{x:Bind L.SettingsMcpCapSettingsWrite, Mode=OneWay}"
+                                  IsChecked="{x:Bind ViewModel.SettingsWriteEnabled, Mode=TwoWay}"
                                   Checked="OnCapabilityChecked"
                                   Unchecked="OnCapabilityChecked"
-                                  AutomationProperties.AutomationId="chkMcpCapSettingsPlan" />
-                        <TextBlock Text="{x:Bind L.SettingsMcpCapSettingsPlanDesc, Mode=OneWay}"
+                                  AutomationProperties.AutomationId="chkMcpCapSettingsWrite" />
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapSettingsWriteDesc, Mode=OneWay}"
+                                   Margin="28,0,0,0"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapGroupWorkshop, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <CheckBox Content="{x:Bind L.SettingsMcpCapWorkshopWrite, Mode=OneWay}"
+                                  IsChecked="{x:Bind ViewModel.WorkshopWriteEnabled, Mode=TwoWay}"
+                                  Checked="OnCapabilityChecked"
+                                  Unchecked="OnCapabilityChecked"
+                                  AutomationProperties.AutomationId="chkMcpCapWorkshopWrite" />
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapWorkshopWriteDesc, Mode=OneWay}"
+                                   Margin="28,0,0,0"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapGroupSaves, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <CheckBox Content="{x:Bind L.SettingsMcpCapSavesWrite, Mode=OneWay}"
+                                  IsChecked="{x:Bind ViewModel.SavesWriteEnabled, Mode=TwoWay}"
+                                  Checked="OnCapabilityChecked"
+                                  Unchecked="OnCapabilityChecked"
+                                  AutomationProperties.AutomationId="chkMcpCapSavesWrite" />
+                        <TextBlock Text="{x:Bind L.SettingsMcpCapSavesWriteDesc, Mode=OneWay}"
                                    Margin="28,0,0,0"
                                    TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}"
