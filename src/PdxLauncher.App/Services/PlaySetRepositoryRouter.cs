@@ -301,6 +301,16 @@ public sealed class PlaySetRepositoryRouter : IPlaySetRepository
             cancellationToken);
 
     /// <inheritdoc />
+    public Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken)
+        => WriteAsync(
+            game,
+            store => store.UpdateModPathsBatchAsync(game, updates, cancellationToken),
+            cancellationToken);
+
+    /// <inheritdoc />
     public Task<AppResult<bool>> UpdateModRegistryIdAsync(
         GameInstallation game,
         Guid modId,

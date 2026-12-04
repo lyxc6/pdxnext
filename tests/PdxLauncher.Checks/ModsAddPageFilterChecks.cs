@@ -452,6 +452,10 @@ public static class ModsAddPageFilterChecks
             GameInstallation game, Guid modId, string? dirPath, string? archivePath, CancellationToken cancellationToken) =>
             Task.FromResult(AppResult<bool>.Ok(true));
 
+        public Task<AppResult<int>> UpdateModPathsBatchAsync(
+            GameInstallation game, IReadOnlyList<ModPathUpdate> updates, CancellationToken cancellationToken) =>
+            Task.FromResult(AppResult<int>.Ok(updates.Count));
+
         public Task<AppResult<bool>> UpdateModRegistryIdAsync(
             GameInstallation game, Guid modId, string? gameRegistryId, CancellationToken cancellationToken) =>
             Task.FromResult(AppResult<bool>.Ok(true));
