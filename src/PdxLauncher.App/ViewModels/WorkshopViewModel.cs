@@ -12,6 +12,7 @@ using PdxLauncher.Core.Configuration;
 using PdxLauncher.Core.Contracts;
 using PdxLauncher.Core.Mods;
 using PdxLauncher.Core.Online;
+using PdxLauncher.Core.Playsets;
 
 /// <summary>
 /// 「创意工坊」页的视图模型。这个页面**只有一个来源**：按当前游戏决定显示 Steam 创意工坊
@@ -107,6 +108,12 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
     private readonly WorkshopInfoCache _info;
     private readonly WorkshopPageCache _pages;
     private readonly IAppLogger _logger;
+
+    /// <summary>本地缩略图解析器：已安装的工坊 mod 目录里通常就有 thumbnail.png，首帧不用等网络。</summary>
+    private readonly ModThumbnailResolver? _thumbnails;
+
+    /// <summary>后台封面补齐：翻页被取消的下载由它接着补完。</summary>
+    private readonly WorkshopCoverBackfillService? _backfill;
 
     /// <summary>当前游戏的注册 ID（PDX 查询用）；null 表示还没选游戏。</summary>
     private string? _gameId;
@@ -300,7 +307,9 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         WorkshopPageCache pages,
         WorkshopFilterCatalogCache catalogCache,
         IAppLogger logger,
-        WorkshopStateReader steamStates)
+        WorkshopStateReader steamStates,
+        ModThumbnailResolver? thumbnails = null,
+        WorkshopCoverBackfillService? backfill = null)
     {
         ArgumentNullException.ThrowIfNull(steam);
         ArgumentNullException.ThrowIfNull(pdx);
@@ -321,6 +330,8 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         _catalogCache = catalogCache;
         _logger = logger;
         _steamStates = steamStates;
+        _thumbnails = thumbnails;
+        _backfill = backfill;
 
         SortModes = BuildSortModes(WorkshopSource.None);
         _selectedSortMode = SortModes[0];
@@ -434,6 +445,26 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
     }
 
     /// <summary>
+    /// 启动封面后台补齐（页面进入 / 翻页 / 从详情返回时调用）。
+    /// <para>
+    /// 列表页自己的 <c>FillCoversAsync</c> 只补当前这一页，翻页会把没下完的整体取消；
+    /// 这里让后台服务接着补「当前游戏里所有还没图的条目」，用户翻回来时封面已经在了。
+    /// </para>
+    /// </summary>
+    public void StartBackgroundCoverBackfill()
+    {
+        if (Game is not { } game || Source != WorkshopSource.Steam)
+        {
+            return;
+        }
+
+        _backfill?.Start(game, _pageToken);
+    }
+
+    /// <summary>停止封面后台补齐（换游戏 / 页面卸载）。</summary>
+    public void StopBackgroundCoverBackfill() => _backfill?.Clear();
+
+    /// <summary>
     /// 换游戏 / 首次进入：重置页码与列表，判定来源后查一次。
     /// </summary>
     /// <param name="game">当前游戏；null 表示还没选游戏。</param>
@@ -478,6 +509,9 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         _totalCount = 0;
         _totalPages = 0;
         CancelCoverFill();
+
+        // 换游戏：上一款游戏的后台补齐立刻停下，新游戏在查询成功后重新起一轮。
+        _backfill?.Clear();
         CancelPendingNameTranslation();
         Rows.Clear();
 
@@ -1226,11 +1260,59 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
             {
                 row.CoverPath = cover;
             }
+            else
+            {
+                ApplyLocalThumbnail(row);
+            }
 
             rows.Add(row);
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// 缓存封面没有时，先看这台机器上已安装的那个工坊 mod 目录里有没有 <c>thumbnail.png</c>：
+    /// 命中就直接绑本地文件，首帧零网络（实测 Stellaris 263/307、EU4 67、EU5 22/22 个 mod 都带图）。
+    /// <para>
+    /// 本地图不写进封面记账（<c>cover_file</c>）：它不在缓存目录里，配额清理不会碰它，
+    /// 也不该让「磁盘上已有缓存封面」的判定命中一个会被用户手动删掉的路径。
+    /// </para>
+    /// </summary>
+    /// <param name="row">要补封面的行。</param>
+    private void ApplyLocalThumbnail(WorkshopRowViewModel row)
+    {
+        if (_thumbnails is null
+            || row.Source != WorkshopSource.Steam
+            || string.IsNullOrWhiteSpace(row.Id)
+            || Game is not { } game
+            || game.SteamAppId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var local = _thumbnails.Resolve(
+                game,
+                dirPath: null,
+                archivePath: null,
+                picture: null,
+                steamId: row.Id,
+                gameRegistryId: null,
+                cachedThumbnailPath: null,
+                modId: null);
+
+            if (!string.IsNullOrWhiteSpace(local))
+            {
+                row.CoverPath = local;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // 本地图只是「首帧更快」的优化：读不到就照旧走网络，不能影响建行。
+            _logger.Warn("工坊行本地缩略图解析失败（" + row.Id + "）：" + ex.Message);
+        }
     }
 
     /// <summary>
@@ -1781,6 +1863,7 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         RaiseDerived();
 
         _ = FillCoversAsync(cancellationToken);
+        StartBackgroundCoverBackfill();
 
         if (applyResult.RemovedActiveTags.Count > 0)
         {
@@ -1838,8 +1921,16 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
                 {
                     row.CoverPath = cover;
                 }
+                else
+                {
+                    ApplyLocalThumbnail(row);
+                }
 
                 entries.Add(entry);
+            }
+            else
+            {
+                ApplyLocalThumbnail(row);
             }
 
             rows.Add(row);
@@ -1933,6 +2024,7 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         RaiseDerived();
 
         _ = FillCoversAsync(cancellationToken);
+        StartBackgroundCoverBackfill();
     }
 
     /// <summary>
@@ -2075,6 +2167,10 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
             {
                 row.CoverPath = cover;
             }
+            else
+            {
+                ApplyLocalThumbnail(row);
+            }
 
             rows.Add(row);
         }
@@ -2101,6 +2197,10 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         {
             return;
         }
+
+        // 这一页没封面的条目先报给后台补齐：翻页时本轮的下载会被取消，
+        // 由后台服务接着补完，用户下次回来就不会再看到「上次只有一半有图」。
+        _backfill?.RequestPriority(Source, pending.Select(static row => row.Id));
 
         _coverTotal = pending.Count;
         _coverDone = 0;
@@ -2177,6 +2277,8 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
             var local = await _assets.DownloadAsync(row.CoverUrl!, target, token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(local))
             {
+                // 记一次退避：后台补齐不会立刻重打这一条，避免限流/断网时反复重试同一张图。
+                _backfill?.RecordFailure(row.Source, row.Id);
                 return;
             }
 

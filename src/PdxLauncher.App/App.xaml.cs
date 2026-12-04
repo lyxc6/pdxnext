@@ -316,7 +316,8 @@ public partial class App : Application
             localTranslation,
             libraries,
             pathRelocator,
-            playSets.RawFor);
+            playSets.RawFor,
+            modThumbnails);
 
         logger.Info("服务装配完成");
 

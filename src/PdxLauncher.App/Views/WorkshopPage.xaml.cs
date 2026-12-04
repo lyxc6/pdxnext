@@ -49,7 +49,9 @@ public sealed partial class WorkshopPage : Page
             new WorkshopStateReader(
                 SteamWorkshopBackends.CreateForState,
                 AppServices.WorkshopStates,
-                AppServices.Logger));
+                AppServices.Logger),
+            AppServices.ThumbnailResolver,
+            AppServices.CoverBackfill);
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingWorkshop, nameof(WorkshopViewModel.IsBusy));
         _globalBusyBinding.Refresh();
 
@@ -151,6 +153,9 @@ public sealed partial class WorkshopPage : Page
         _viewModel.CancelPendingQuery();
         _viewModel.CancelPendingFilterQuery();
         _viewModel.CancelCatalogRefresh();
+
+        // 页面卸载即停掉后台补齐：它是涓流任务，不该在用户离开工坊页后继续占带宽。
+        _viewModel.StopBackgroundCoverBackfill();
         _lifetime.Cancel();
     }
 

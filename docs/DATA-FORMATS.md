@@ -782,6 +782,11 @@ GET https://store.steampowered.com/api/appdetails?appids=<appId>&filters=categor
 
 `OnlineHosts` 里新增两个精确主机（禁子域）：`steamcommunity.com`、`api.steampowered.com`。`images.steamusercontent.com`（封面图 CDN）与 `store.steampowered.com` 原本就在。`XamlImage` 只认本地文件，封面仍要先经 `AssetDownloader` 落到 `data\workshop-info\steam\` 或 `data\workshop-info\pdx\`（见 §19）。
 
+**2026-12-05 追加**：放行 `steamuserimages-a.akamaihd.net`（Akamai 时代的老用户内容 CDN）。
+工坊详情页的画廊原图与部分正文配图仍指向这里，真机日志里 30 条「素材域名不在白名单内，拒绝下载」
+全部是它；不放行会让详情图片墙成片空白。`RequestThrottle` 给它配了与
+`images.steamusercontent.com` 同档策略（4 并发 / 100 ms / 冷却 5–30 分钟）。只放行精确主机，不做子域通配。
+
 ### 18.5 订阅 / 安装状态（Steamworks 宿主子进程，keyless 网页拿不到）
 
 上面 18.1–18.4 三路网页接口**都只能看公开数据**：某个条目有多少订阅、描述是什么，但拿不到「当前账号订阅了哪些」「装没装」「要不要更新」「本地是否禁用」。这些只有 Steamworks 自己的 `ISteamUGC` 知道，必须以游戏的 appId 调 `SteamAPI_Init`。
@@ -1051,6 +1056,33 @@ data\workshop-info\
 - `WorkshopInfoCache` 的写盘是「标脏 + 显式 `Flush`」：条目的 `Upsert`/`SetCover`/`SetDetail` 只改内存，全部封面处理完后一次 `Flush()`，避免一页 30 次原子写索引。
 - 进程退出 / 设置页清缓存 / 下次查询结束都会 `Flush`，不丢数据。
 
+### 19.6.1 后台补齐（2026-12-05）
+
+列表页的 `FillCoversAsync` **只补当前可见页**，翻页 / 换游戏会 `CancelCoverFill()`，
+被取消的下载不会续传 —— 真机上出现过「某一页只补了一半，剩下的永远空着」。
+`src/PdxLauncher.App/Services/WorkshopCoverBackfillService.cs` 接管这部分：
+
+| 项 | 规则 |
+| --- | --- |
+| 任务源 | `WorkshopInfoCache.Snapshot(steam, 当前 gameId)` 里 `CoverUrl` 非空、`TryGetCachedCover` 未命中的条目 |
+| 范围 | **只补当前游戏**；换游戏 `Clear()` 后按新游戏重建 |
+| 优先级 | 页面用 `RequestPriority(source, ids)` 把本页缺图条目提到队首，其次按快照顺序 |
+| 速率 | 每张之间 150 ms（`DefaultInterval`），单轮上限 40 张，不叠加自己的并发（下载器内部 2 并发 + host 闸门 4 并发/100ms） |
+| 触发 | 工坊页查询成功后 `StartBackgroundCoverBackfill()`；页面卸载 `StopBackgroundCoverBackfill()` |
+| 失败 | 单条失败记 6 小时内存退避（`IsInBackoff`）；连续 3 张失败暂停整轮 10 分钟 |
+| 记账 | 与列表/详情共用 `WorkshopImageCache.EnsureCoverAsync`（单飞 + `SetCover`），落盘结果立刻进引用集 |
+
+### 19.6.2 本地 thumbnail.png 优先（2026-12-05）
+
+已安装的工坊 mod 目录里通常就带着封面（实测 Stellaris 263/307、EU4 67、EU5 22/22 个 mod 都有
+`thumbnail.png`）。`WorkshopViewModel.ApplyLocalThumbnail` 在建行时（缓存封面未命中之后）先走
+`ModThumbnailResolver.Resolve` 找本地图：
+
+- 命中 → 直接绑 `CoverPath`，**不发网络请求**，首帧即有图；
+- 本地图**不写 `cover_file`**：它不在缓存目录里，配额清理不会碰它，也不会让「磁盘已有缓存封面」的判定
+  指向一个用户可能手动删掉的路径；
+- 本地图同样享受 `ThumbnailVariants` 的 96/256 变体（列表 72 DIP 用 96 档）。
+
 ### 19.7 同一张图只存一份
 
 三条规则，实现分别在 `WorkshopInfoCache.TryGetCachedCoverForUrl` 与 `WorkshopImageCache.EnsureScreenshotAsync`：
@@ -1133,9 +1165,20 @@ data\workshop-info\
 | `cache:theme-assets:<gameId>` | 主题素材索引（每游戏一条） | `data\<gameId>.assets.json` |
 
 磁盘只保留图片本身（`theme-cache\`、`news-cache\`、`mod-cache\`、`workshop-info\`、`image-cache\`），
-索引 JSON 已全部入库。`workshop-info\` 目录（工坊封面/截图）另有 100 MB 磁盘配额：
-`CoverDiskQuota` 启动时后台扫一轮、每次下载后再防抖扫一轮，超限按「最久没写过」删到 90 MB，
-最近 10 分钟内写过的文件不删。
+索引 JSON 已全部入库。`workshop-info\` 目录（工坊封面/截图）另有一个磁盘配额：
+`CoverDiskQuota` 启动时后台扫一轮、每次下载后再防抖扫一轮，超限按「最久没写过」删到目标量。
+
+**2026-12-05 起配额改为按引用保护**：
+
+| 项 | 旧 | 新 |
+| --- | --- | --- |
+| 上限 / 目标 | 100 / 90 MB | **200 / 180 MB** |
+| 删除顺序 | 最久没写过 | 最久没写过的**孤儿文件**；仍被 `workshop_items.cover_file` / `workshop_covers.cover_file` 引用的封面不删 |
+| 变体 | 一起删 | 原图的 `.96.png` / `.256.png` 随原图一起保护 |
+
+原因：旧上限在真机上反复触发「已清理 99–125 个文件、释放 29–38 MB」，删掉刚补齐的封面并清空
+DB 记账，下次进页面又要重下 —— 后台补齐等于白做。引用集由 `WorkshopInfoCache.ListCoverFiles()`
+（背后是 `IWorkshopItemStore.ListCoverFiles()`，一次 `UNION` 查两张表）在每轮清理时重新取。
 
 剩余四个 JSON 文档（主题素材、DLC 简介、新闻卡片、mod 缩略图索引）的写入走
 `DebouncedDocumentFile`：500 ms 内多次改只落盘一次，窗口关闭时由 `AppServices.FlushCaches()`
