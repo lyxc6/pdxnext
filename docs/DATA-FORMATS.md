@@ -1083,6 +1083,20 @@ data\workshop-info\
   指向一个用户可能手动删掉的路径；
 - 本地图同样享受 `ThumbnailVariants` 的 96/256 变体（列表 72 DIP 用 96 档）。
 
+### 19.6.3 单一封面落地器（2026-12-05）
+
+`AppServices.WorkshopCovers` 是**唯一**的 `WorkshopImageCache` 实例，列表页 / 详情页 / 后台补齐全部注入它。
+先前列表页直连 `IAssetDownloader`，与后台补齐各跑一套：真机上同一 URL 被并发下载两次
+（日志里 `3834689425.png` 落了 2 份字节）。统一后按 URL 单飞，一次只落一份。
+
+### 19.6.4 缩略图变体的路径规范化（2026-12-05）
+
+`ThumbnailVariants.GenerateAsync` 曾对**所有**封面生成失败：封面相对名是 `steam/123.png`，
+拼出来是 `...\workshop-info\steam/123.png`（混用分隔符），WinRT `StorageFile.GetFileFromPathAsync`
+直接抛 `COMException UNABLE_TO_MASK_PATH`，96/256 两档一张也没生成过（安装版日志里已有 25 条）。
+现在交给 WinRT 前先 `IFileSystem.GetFullPath`（即 `Path.GetFullPath`）统一成平台分隔符。
+修后实测 30 张封面全部产出 `.96.png` / `.256.png`（源图小于 96px 的按「只缩不放」跳过）。
+
 ### 19.7 同一张图只存一份
 
 三条规则，实现分别在 `WorkshopInfoCache.TryGetCachedCoverForUrl` 与 `WorkshopImageCache.EnsureScreenshotAsync`：
