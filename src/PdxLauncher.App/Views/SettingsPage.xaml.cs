@@ -114,6 +114,8 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
 
             AppServices.CurrentGameChanged -= OnCurrentGameChanged;
             AppServices.CurrentGameChanged += OnCurrentGameChanged;
+            AppServices.McpSettingsChanged -= OnMcpSettingsChanged;
+            AppServices.McpSettingsChanged += OnMcpSettingsChanged;
 
             AlwaysOnTopService.Changed -= OnAlwaysOnTopChanged;
             AlwaysOnTopService.Changed += OnAlwaysOnTopChanged;
@@ -190,6 +192,7 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
     {
         _globalBusyBinding.Dispose();
         AppServices.CurrentGameChanged -= OnCurrentGameChanged;
+        AppServices.McpSettingsChanged -= OnMcpSettingsChanged;
         AlwaysOnTopService.Changed -= OnAlwaysOnTopChanged;
         AppServices.ModEditorPaneVisibilityChanged -= OnModEditorPaneVisibilityChanged;
         AppServices.LocalModelDownloads?.Changed -= OnLocalModelDownloadChanged;
@@ -221,6 +224,14 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
         if (!DispatcherQueue.TryEnqueue(() => HandleCurrentGameChanged(game)))
         {
             AppServices.Logger.Warn("SettingsPage 无法派发游戏切换事件");
+        }
+    }
+
+    private void OnMcpSettingsChanged(object? sender, string key)
+    {
+        if (!DispatcherQueue.TryEnqueue(() => _viewModel.RefreshAfterMcpSettingChange(key)))
+        {
+            AppServices.Logger.Warn("SettingsPage 无法派发 MCP 设置变更事件");
         }
     }
 

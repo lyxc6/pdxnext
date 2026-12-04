@@ -71,6 +71,21 @@ public sealed class SettingsViewModel : LocalizedObservableObject
         }
     }
 
+    /// <summary>MCP 写命令改了某个设置项后，从 UI 线程刷新绑定与 MCP 概览。</summary>
+    public void RefreshAfterMcpSettingChange(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            OnPropertyChanged(string.Empty);
+            return;
+        }
+
+        OnPropertyChanged(key);
+        OnPropertyChanged(nameof(HasMcpWriteCapability));
+        OnPropertyChanged(nameof(McpPermissionModeText));
+        RefreshMcpPermissions();
+    }
+
     public bool SetMcpAccessKeyEnabled(string id, bool enabled) =>
         MutateMcpAccessKey(store => store.SetEnabled(id, enabled));
 

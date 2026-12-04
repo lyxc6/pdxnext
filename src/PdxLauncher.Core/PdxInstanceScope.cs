@@ -31,6 +31,9 @@ public static class PdxInstanceScope
     /// <summary>同会话内激活管道的名字前缀（NamedPipe 自带会话内可见性，不加 Local 前缀）。</summary>
     public const string PipeNamePrefix = "PdxNext.App.Activate";
 
+    /// <summary>MCP 写命令管道的名字前缀；与激活管道分开，避免两条协议串线。</summary>
+    public const string CommandPipeNamePrefix = "PdxNext.App.Command";
+
     /// <summary>
     /// 安装器 <c>AppMutex</c> 读的就是这个名字，**不能改**：它由
     /// <c>installer/PdxNext.iss</c> 与本文件的常量共同钉住，改一边就断。
@@ -68,6 +71,10 @@ public static class PdxInstanceScope
     /// <summary>作用域激活管道名（唤醒**同一目录**里已在运行的实例）。</summary>
     public static string PipeNameFor(string baseDirectory) =>
         PipeNamePrefix + "." + ScopeFor(baseDirectory);
+
+    /// <summary>MCP 写命令管道名（只连**同一目录**里正在运行的启动器）。</summary>
+    public static string CommandPipeNameFor(string baseDirectory) =>
+        CommandPipeNamePrefix + "." + ScopeFor(baseDirectory);
 
     /// <summary>
     /// FNV-1a 64 位，输出定长小写十六进制。
