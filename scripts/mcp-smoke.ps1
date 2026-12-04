@@ -202,6 +202,12 @@ try {
         $live.Dispose()
     }
 
+    # 写工具在没有启动器运行时必须返回可区分的 APP_NOT_RUNNING，而不是静默写盘或报内部错误。
+    # （这个数据根是隔离的临时目录，正常不会有 App 在监听它的命令管道。）
+    $orphanWrite = Invoke-Mcp ($baseArgs + @('--access-key', $allToken)) @($init, (New-Request 11 'tools/call' @{ name = 'set_setting'; arguments = @{ key = 'AlwaysOnTop'; value = 'false' } }))
+    $orphanText = $orphanWrite[1].result.content[0].text
+    Assert-True ($orphanWrite[1].result.isError -and $orphanText.Contains('APP_NOT_RUNNING')) "Write without a running App must report APP_NOT_RUNNING, got: $orphanText"
+
     Write-Output "MCP_LEGACY_TOOLS=$($legacyNames -join ',')"
     Write-Output "MCP_READ_KEY_TOOLS=$($readNames -join ',')"
     Write-Output "MCP_ALL_KEY_TOOLS=$($allNames -join ',')"

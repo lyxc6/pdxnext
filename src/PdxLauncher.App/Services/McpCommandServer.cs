@@ -60,7 +60,7 @@ public sealed class McpCommandServer
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
-        var pipeName = PdxInstanceScope.CommandPipeNameFor(AppContext.BaseDirectory);
+        var pipeName = PdxInstanceScope.CommandPipeNameForDataRoot(AppServices.DataRoot);
         while (!cancellationToken.IsCancellationRequested)
         {
             await using var server = new NamedPipeServerStream(
@@ -86,12 +86,14 @@ public sealed class McpCommandServer
 
             try
             {
-                using var reader = new StreamReader(server, Encoding.UTF8);
-                using var writer = new StreamWriter(
+                // 不要 using：这些包装器 Dispose 时会关掉底层管道，客户端还没读到响应就断了。
+                var reader = new StreamReader(server, Encoding.UTF8);
+                var writer = new StreamWriter(
                     server,
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
                 {
                     AutoFlush = true,
+                    NewLine = "\n",
                 };
 
                 var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -100,6 +102,7 @@ public sealed class McpCommandServer
                     ? McpCommandResponse.Error(string.Empty, McpCommandResponse.InvalidArgument, "请求不是合法的写命令 JSON。")
                     : await ExecuteAsync(request).ConfigureAwait(false);
                 await writer.WriteLineAsync(McpCommandProtocol.SerializeResponse(response)).ConfigureAwait(false);
+                await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

@@ -77,7 +77,7 @@ internal sealed class McpTools
         _settingsStore = new AppSettingsStore(documents, logger);
         _playSetRouter = new PlaySetStoreRouter(fileSystem, logger, clock, _database, _modCatalog, new DlcCatalog(fileSystem, logger));
         _backups = new SaveBackupService(fileSystem, logger, dataRoot);
-        _commandPipe = new McpCommandPipe(AppContext.BaseDirectory);
+        _commandPipe = new McpCommandPipe(dataRoot);
     }
 
     /// <summary>协议层在认证成功后设置：写命令要用原始 token 让 App 二次认证。</summary>

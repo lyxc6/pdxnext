@@ -47,16 +47,21 @@ public static class McpSettingEffects
         return null;
     }
 
-    /// <summary>在 UI 线程上施加副作用。返回 null 表示成功，否则是可展示给 AI 的原因。</summary>
+    /// <summary>
+    /// 在 UI 线程上施加副作用。值从已落盘的内存设置读取（<paramref name="value"/> 是展示文本，
+    /// 不能直接当布尔用）。返回 null 表示成功，否则是可展示给 AI 的原因。
+    /// </summary>
     public static string? ApplyOnUiThread(string key, object? value)
     {
         switch (key)
         {
             case nameof(AppSettings.AlwaysOnTop):
-                return AlwaysOnTopService.Set(value is true, out var error) ? null : error;
+                return AlwaysOnTopService.Set(AppServices.Settings.AlwaysOnTop, out var error)
+                    ? null
+                    : error;
 
             case nameof(AppSettings.UiLanguage):
-                Localizer.Instance.Apply(value as string);
+                Localizer.Instance.Apply(AppServices.Settings.UiLanguage);
                 return null;
 
             default:

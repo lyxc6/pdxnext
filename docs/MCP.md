@@ -1,11 +1,12 @@
 # MCP 新手安装指南
 
-PdxNext 自带本地 stdio MCP 服务，让 AI 客户端读取游戏、播放集、设置白名单和 Mod 上传草稿；
-写入只发生在明确授权后。本教程的目标是：**在六种客户端中的任意一种里连上 `pdxnext`，并成功调用
-`list_games`**。全程不需要手动编译，也不需要把 PdxNext 安装到固定目录。
+PdxNext 自带本地 stdio MCP 服务，让 AI 客户端读写游戏、播放集、设置、Mod 上传草稿、工坊订阅与
+存档备份；**写入只发生在密钥显式授权之后，并由运行中的启动器执行**。本教程的目标是：**在六种
+客户端中的任意一种里连上 `pdxnext`，并成功调用 `list_games`**。全程不需要手动编译，也不需要把
+PdxNext 安装到固定目录。
 
-支持 **Claude Desktop、Claude Code、Codex、Cursor、VS Code、ZCode**。服务不会发布 Mod、不会直接
-修改游戏或播放集，也不会代替用户批准变更计划。
+支持 **Claude Desktop、Claude Code、Codex、Cursor、VS Code、ZCode**。服务不会发布 Mod；设置里的
+凭据、代理地址与 MCP 自身权限开关既不可读也不可写。
 
 ## 1. 开始前准备
 
@@ -37,7 +38,7 @@ PdxNext 自带本地 stdio MCP 服务，让 AI 客户端读取游戏、播放集
 
 1. 回到 **设置 → MCP → 访问密钥**，点击 **新建密钥**。
 2. 名称填客户端名，例如 `Claude Desktop`。
-3. 第一次连通只勾 **游戏浏览**，不要勾写入或变更计划。
+3. 第一次连通只勾 **浏览游戏与本地 Mod**，不要勾任何写入能力。
 4. 点击 **保存**，在出现的一次性密钥区域点 **复制密钥**，妥善保存。
 5. 密钥只在创建或轮换后显示一次；关闭页面后无法再查看。每个客户端建议使用独立密钥。
 
@@ -47,18 +48,23 @@ PdxNext 自带本地 stdio MCP 服务，让 AI 客户端读取游戏、播放集
 
 | 能力 | 允许的工具 | 说明 |
 | --- | --- | --- |
-| 游戏浏览 | `list_games`、`list_mods`、`list_tags` | 验证连通只需这一项 |
-| 上传草稿读取 | `get_upload_draft` | 读取 Mod 上传表单草稿 |
-| 上传草稿写入 | `save_upload_draft`、`clear_upload_draft` | 只写草稿，不会发布 |
-| 播放集读取 | `get_playsets_page` | 读取播放集页快照 |
-| 播放集计划 | `create_change_plan`（`playsets` 域） | 只提交计划，需在启动器批准 |
-| 设置读取 | `get_settings_page` | 只读取设置白名单字段 |
-| 设置计划 | `create_change_plan`（`settings` 域） | 只提交计划，需在启动器批准 |
+| 浏览游戏与本地 Mod | `list_games`、`list_mods`、`list_tags` | 验证连通只需这一项 |
+| 读取上传草稿 | `get_upload_draft` | 读取 Mod 上传表单草稿 |
+| 修改上传草稿 | `save_upload_draft`、`clear_upload_draft` | 只写草稿，不会发布 |
+| 读取播放集 | `get_playsets_page`、`get_play_set_detail` | 播放集列表与 Mod / DLC 行（写之前先取 id） |
+| 修改播放集 | `create_play_set`、`rename_play_set`、`delete_play_set`、`set_active_play_set`、`set_mod_enabled`、`set_mod_order`、`set_dlc_enabled` | 改完会重写游戏加载文件 |
+| 读取设置 | `get_settings_page` | 可读字段与 `writable` 标记；不含凭据 |
+| 修改设置 | `set_setting` | 只写白名单字段，凭据与 MCP 权限开关不可写 |
+| 订阅工坊条目 | `get_workshop_subscription`、`subscribe_workshop_item`、`unsubscribe_workshop_item` | 需先在设置里打开「工坊直连订阅」 |
+| 管理存档备份 | `get_save_backups`、`create_save_backup`、`restore_save_backup`、`delete_save_backup` | 删除备份不可撤销 |
+
+旧版密钥里的「提议变更」（`playsets.plan` / `settings.plan`）在升级后降为对应的**读**能力，不会被
+静默提权成写权限；写能力需要你在密钥编辑页重新勾选。
 
 ### 兼容试用：不带密钥
 
-如果暂时不建密钥，也可以生成**不带 `--access-key`** 的配置。兼容模式默认只读，提供 7 个读取和
-能力发现工具，不包含草稿写入或变更计划。配置中应明确带：
+如果暂时不建密钥，也可以生成**不带 `--access-key`** 的配置。兼容模式默认只读，提供 8 个读取和
+能力发现工具，不包含任何写工具。配置中应明确带：
 
 ```text
 --legacy-read-only true
@@ -307,9 +313,14 @@ $dataRoot = 'C:\Apps\PdxNext\data'
 - 客户端可能缓存旧的工具列表。权限收紧后，调用会立即被拒；需要刷新工具列表时重连或重启客户端。
 - 密钥在 SQLite 中只存 SHA-256 哈希和前缀。怀疑泄露时，在访问密钥页轮换并更新客户端。
 - 上传草稿只写到数据根下的 `mcp\upload-drafts`；服务不接受任意文件路径，也没有发布工具。
-- `create_change_plan` 只生成待批准计划。实际修改由运行中的 PdxNext App 在用户批准后执行，并再次检查
-  字段白名单、过期时间和 `expectedHash`。
-- 设置快照不返回 MCP 权限、代理凭据、翻译 API key、账号信息等敏感字段。
+- **写操作需要启动器正在运行**：MCP 进程把写命令经命名管道交给同一安装目录里正在运行的
+  PdxNext App，由 App 在 UI 线程执行（共用播放集保存闸门、重写游戏加载文件、刷新页面）。
+  启动器没开时写工具返回 `APP_NOT_RUNNING`，不会降级成直接写盘。
+- App 侧会用密钥原始 token 再次认证并按能力复核；即便本机其它进程连上管道，没有有效密钥也改不了数据。
+- 不再有「AI 提议 → 用户批准 → App 执行」的变更计划流程。旧客户端调用 `create_change_plan` 会收到
+  明确的停用说明和替代工具名。
+- 设置快照不返回代理凭据、翻译 API key、账号信息等敏感字段；`McpEnabled`、工坊直连订阅开关、
+  保持登录等权限 / 安全开关可读不可写。
 - 日志位于 `<数据根>\logs\pdxnext-mcp.log`；stdout 只输出 JSON-RPC。
 
 ## 8. 排错表
@@ -325,7 +336,9 @@ $dataRoot = 'C:\Apps\PdxNext\data'
 | JSON 解析失败 | 覆盖了原配置、注释或尾随逗号、括号不配对 | 只合并 `pdxnext` 项；用严格 JSON；Codex 改用 TOML |
 | ZCode 没读到项目配置 | 写成了顶层 `mcpServers`，或用户配置覆盖了它 | `.zcode/config.json` 必须用 `mcp.servers`；检查用户级同名服务 |
 | 修改能力后界面仍显示旧工具 | 客户端缓存了工具表 | 重连或重启客户端；服务端调用授权已经按新能力执行 |
-| 无密钥仍想写入 | 误以为兼容模式可以写 | 新建密钥并授予“上传草稿写入”或对应的计划能力 |
+| 无密钥仍想写入 | 误以为兼容模式可以写 | 新建密钥并勾选对应的写能力 |
+| 写工具返回 `APP_NOT_RUNNING` | 启动器没开，或 MCP 配置的 exe 与启动器不在同一目录 | 打开同一安装目录里的 PdxNext 后重试 |
+| 写工具返回 `FORBIDDEN` | 密钥没有该域的写能力，或密钥已禁用 / 过期 | 在「访问密钥」里勾选对应写能力，或轮换密钥 |
 | 密钥泄露 | 配置被提交或贴进聊天 | 立即轮换，更新客户端，并从分享内容中移除旧密钥 |
 
 更多工具参数和内部实现见 [docs/DEVELOPMENT.md](DEVELOPMENT.md#mcp-架构与授权)。

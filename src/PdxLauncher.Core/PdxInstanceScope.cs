@@ -72,9 +72,18 @@ public static class PdxInstanceScope
     public static string PipeNameFor(string baseDirectory) =>
         PipeNamePrefix + "." + ScopeFor(baseDirectory);
 
-    /// <summary>MCP 写命令管道名（只连**同一目录**里正在运行的启动器）。</summary>
-    public static string CommandPipeNameFor(string baseDirectory) =>
-        CommandPipeNamePrefix + "." + ScopeFor(baseDirectory);
+    /// <summary>MCP 写命令管道名（只连**同一数据根**里正在运行的启动器）。</summary>
+    /// <remarks>
+    /// 用数据根而不是程序目录做作用域：MCP 允许用 <c>--data-root</c> 指向别的库（自检、多份数据），
+    /// 这样即使同目录里有一个 App 在跑，也不会把写命令送进那份真实数据。
+    /// </remarks>
+    public static string CommandPipeNameForDataRoot(string dataRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
+        var full = Path.GetFullPath(dataRoot);
+        var normalized = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return CommandPipeNamePrefix + "." + Fnv1a64(normalized.ToUpperInvariant());
+    }
 
     /// <summary>
     /// FNV-1a 64 位，输出定长小写十六进制。

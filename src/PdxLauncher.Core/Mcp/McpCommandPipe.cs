@@ -11,12 +11,15 @@ public sealed class McpCommandPipe
     private readonly string _pipeName;
     private readonly TimeSpan _timeout;
 
-    public McpCommandPipe(string baseDirectory, TimeSpan? timeout = null)
+    public McpCommandPipe(string dataRoot, TimeSpan? timeout = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(baseDirectory);
-        _pipeName = PdxInstanceScope.CommandPipeNameFor(baseDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
+        _pipeName = PdxInstanceScope.CommandPipeNameForDataRoot(dataRoot);
         _timeout = timeout ?? DefaultTimeout;
     }
+
+    /// <summary>连接等待上限。App 一定已经建好管道才会被连上，慢说明根本没在跑。</summary>
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>发给运行中的 App；未运行 / 超时 / 协议损坏都返回可区分的错误响应。</summary>
     public async Task<McpCommandResponse> SendAsync(
@@ -24,8 +27,6 @@ public sealed class McpCommandPipe
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(_timeout);
 
         await using var client = new NamedPipeClientStream(
             ".",
@@ -33,27 +34,39 @@ public sealed class McpCommandPipe
             PipeDirection.InOut,
             PipeOptions.Asynchronous);
 
-        try
+        // 连接阶段单独限时：没建管道时 ConnectAsync 会一直等到总超时，AI 白白卡 30 秒。
+        using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            await client.ConnectAsync(cts.Token).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return McpCommandResponse.Error(
-                request.Id,
-                McpCommandResponse.AppNotRunning,
-                "PdxNext 启动器未运行或在另一安装目录；请先打开启动器再让 AI 修改数据。");
-        }
-        catch (IOException)
-        {
-            return McpCommandResponse.Error(
-                request.Id,
-                McpCommandResponse.AppNotRunning,
-                "连不上 PdxNext 启动器的写命令通道；请先打开启动器。");
+            connectCts.CancelAfter(ConnectTimeout);
+            try
+            {
+                await client.ConnectAsync(connectCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return AppNotRunning(request);
+            }
+            catch (TimeoutException)
+            {
+                return AppNotRunning(request);
+            }
+            catch (IOException)
+            {
+                return AppNotRunning(request);
+            }
         }
 
-        using var writer = new StreamWriter(client, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        using var reader = new StreamReader(client, Encoding.UTF8);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(_timeout);
+
+        // 注意：不要 using 这两个包装器 —— 它们 Dispose 时会连同管道一起关掉，
+        // 导致「刚写完请求，对方还没回」时读到已关闭的管道。
+        var writer = new StreamWriter(client, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
+        {
+            AutoFlush = true,
+            NewLine = "\n",
+        };
+        var reader = new StreamReader(client, Encoding.UTF8);
         await writer.WriteLineAsync(McpCommandProtocol.SerializeRequest(request)).ConfigureAwait(false);
         await writer.FlushAsync(cts.Token).ConfigureAwait(false);
 
@@ -76,4 +89,10 @@ public sealed class McpCommandPipe
                 McpCommandResponse.Failed,
                 "启动器写命令通道返回了无法解析的响应，请查看日志。");
     }
+
+    private static McpCommandResponse AppNotRunning(McpCommandRequest request) =>
+        McpCommandResponse.Error(
+            request.Id,
+            McpCommandResponse.AppNotRunning,
+            "PdxNext 启动器未运行，或没有在使用同一数据根；请先打开启动器再让 AI 修改数据。");
 }
