@@ -4467,6 +4467,36 @@
   <data name="SettingsMcpTools" xml:space="preserve">
     <value>可用工具与权限</value>
   </data>
+  <data name="SettingsMcpToolNameListGames" xml:space="preserve">
+    <value>列出游戏</value>
+  </data>
+  <data name="SettingsMcpToolNameListMods" xml:space="preserve">
+    <value>列出本地 Mod</value>
+  </data>
+  <data name="SettingsMcpToolNameListTags" xml:space="preserve">
+    <value>列出标签</value>
+  </data>
+  <data name="SettingsMcpToolNameGetUploadDraft" xml:space="preserve">
+    <value>读取上传草稿</value>
+  </data>
+  <data name="SettingsMcpToolNameSaveUploadDraft" xml:space="preserve">
+    <value>写入上传草稿</value>
+  </data>
+  <data name="SettingsMcpToolNameClearUploadDraft" xml:space="preserve">
+    <value>删除上传草稿</value>
+  </data>
+  <data name="SettingsMcpToolNameMcpDescribeCapabilities" xml:space="preserve">
+    <value>查看 MCP 能力</value>
+  </data>
+  <data name="SettingsMcpToolNameGetPlaysetsPage" xml:space="preserve">
+    <value>读取播放集页</value>
+  </data>
+  <data name="SettingsMcpToolNameGetSettingsPage" xml:space="preserve">
+    <value>读取设置页</value>
+  </data>
+  <data name="SettingsMcpToolNameCreateChangePlan" xml:space="preserve">
+    <value>创建变更计划</value>
+  </data>
   <data name="SettingsMcpHint" xml:space="preserve">
     <value>权限由本机 stdio 子进程执行；关闭总开关后客户端看到空工具表，调用会被拒绝。</value>
   </data>

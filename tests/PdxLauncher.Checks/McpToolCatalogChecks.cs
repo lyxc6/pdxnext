@@ -27,6 +27,33 @@ public static class McpToolCatalogChecks
         ChecksContext.Check("创建计划工具要求安全写入权限", createPlan?.RequiredScope == McpPermissionScopes.PlaySetsWriteSafe);
         ChecksContext.Check("工具名无重复", McpToolCatalog.Tools.Count == McpToolCatalog.Tools.Select(tool => tool.Name).Distinct().Count());
 
+        // 调用记录与工具筛选都要显示「本地化名 · 机器名」，目录里每个工具必须在两种语言里都有短名。
+        // 键名由 McpToolNameKey.For 推导，和 App 取文案走的是同一套规则。
+        var root = I18nResw.RepoRoot();
+        var zh = I18nResw.Read(root, I18nResw.SimplifiedChinese);
+        var en = I18nResw.Read(root, I18nResw.English);
+        var missingZh = McpToolCatalog.Tools
+            .Where(tool => I18nResw.Get(zh, McpToolNameKey.For(tool.Name) ?? string.Empty) is not { Length: > 0 })
+            .Select(tool => tool.Name)
+            .ToArray();
+        var missingEn = McpToolCatalog.Tools
+            .Where(tool => I18nResw.Get(en, McpToolNameKey.For(tool.Name) ?? string.Empty) is not { Length: > 0 })
+            .Select(tool => tool.Name)
+            .ToArray();
+        ChecksContext.Check(
+            "工具短名: zh-CN 覆盖目录全部工具",
+            missingZh.Length == 0,
+            missingZh.Length == 0 ? null : string.Join(", ", missingZh));
+        ChecksContext.Check(
+            "工具短名: en-US 覆盖目录全部工具",
+            missingEn.Length == 0,
+            missingEn.Length == 0 ? null : string.Join(", ", missingEn));
+        ChecksContext.Equal(
+            "工具短名: 下划线工具名按段首字母大写",
+            "SettingsMcpToolNameMcpDescribeCapabilities",
+            McpToolNameKey.For("mcp_describe_capabilities"));
+        ChecksContext.Check("工具短名: 非法工具名不产键", McpToolNameKey.For("<invalid>") is null);
+
         return ChecksContext.Failures == before ? 0 : 1;
     }
 }

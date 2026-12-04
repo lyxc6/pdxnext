@@ -4467,6 +4467,36 @@ Applying still backs up the original file first, but the backup cannot be verifi
   <data name="SettingsMcpTools" xml:space="preserve">
     <value>Available tools and permissions</value>
   </data>
+  <data name="SettingsMcpToolNameListGames" xml:space="preserve">
+    <value>List games</value>
+  </data>
+  <data name="SettingsMcpToolNameListMods" xml:space="preserve">
+    <value>List local mods</value>
+  </data>
+  <data name="SettingsMcpToolNameListTags" xml:space="preserve">
+    <value>List tags</value>
+  </data>
+  <data name="SettingsMcpToolNameGetUploadDraft" xml:space="preserve">
+    <value>Read upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameSaveUploadDraft" xml:space="preserve">
+    <value>Write upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameClearUploadDraft" xml:space="preserve">
+    <value>Delete upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameMcpDescribeCapabilities" xml:space="preserve">
+    <value>Describe MCP capabilities</value>
+  </data>
+  <data name="SettingsMcpToolNameGetPlaysetsPage" xml:space="preserve">
+    <value>Read play sets page</value>
+  </data>
+  <data name="SettingsMcpToolNameGetSettingsPage" xml:space="preserve">
+    <value>Read settings page</value>
+  </data>
+  <data name="SettingsMcpToolNameCreateChangePlan" xml:space="preserve">
+    <value>Create change plan</value>
+  </data>
   <data name="SettingsMcpToolSummary" xml:space="preserve">
     <value>Each row lists the capability that grants the tool; check them per access key. MCP never publishes mods.</value>
   </data>
