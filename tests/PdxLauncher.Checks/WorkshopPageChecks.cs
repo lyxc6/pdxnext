@@ -68,6 +68,7 @@ public static class WorkshopPageChecks
         CheckViewModelGuardsStaleResults(viewModel);
         CheckCacheKeyUsesAppliedSearch(viewModel);
         CheckFlushIsOffUiThread(viewModel);
+        CheckCoverBackfillHandoff(viewModel);
         CheckRowBuildOffUiThread(viewModel);
         CheckNetworkFailureIsVisible(viewModel);
         CheckSteamSortsIncludeRelevance(viewModel);
@@ -317,6 +318,41 @@ public static class WorkshopPageChecks
         ChecksContext.Check(
             "创意工坊页: 忙碌状态只由最新一代复位",
             viewModel.Contains("if (version == _queryVersion)", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 封面的两条补位规则：缓存里没有时先看本地 thumbnail.png（首帧零网络）；
+    /// 本页还没图的条目同时报给后台补齐，翻页取消后能接着补完。
+    /// </summary>
+    private static void CheckCoverBackfillHandoff(string viewModel)
+    {
+        ChecksContext.Check(
+            "创意工坊页: 缓存封面缺失时回退本地 thumbnail",
+            viewModel.Contains("ApplyLocalThumbnail(row)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "创意工坊页: 本地缩略图走 ModThumbnailResolver",
+            viewModel.Contains("_thumbnails.Resolve(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "创意工坊页: 本页缺图条目交棒后台补齐",
+            viewModel.Contains("_backfill?.RequestPriority(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "创意工坊页: 单张失败记退避",
+            viewModel.Contains("_backfill?.RecordFailure(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "创意工坊页: 换游戏先停后台补齐",
+            viewModel.Contains("_backfill?.Clear()", StringComparison.Ordinal));
+
+        if (TryGetBlock(
+                viewModel,
+                "private async Task FillCoversAsync(",
+                "private async Task FillOneCoverAsync(",
+                "创意工坊页: 找到 FillCoversAsync",
+                out var fillCovers))
+        {
+            ChecksContext.Check(
+                "创意工坊页: 交棒发生在建 pending 之后",
+                fillCovers.Contains("RequestPriority(Source", StringComparison.Ordinal));
+        }
     }
 
     /// <summary>页缓存键用已提交的搜索词，不跟着输入框实时变。</summary>

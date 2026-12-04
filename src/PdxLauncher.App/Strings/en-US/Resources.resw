@@ -4467,6 +4467,81 @@ Applying still backs up the original file first, but the backup cannot be verifi
   <data name="SettingsMcpTools" xml:space="preserve">
     <value>Available tools and permissions</value>
   </data>
+  <data name="SettingsMcpToolNameListGames" xml:space="preserve">
+    <value>List games</value>
+  </data>
+  <data name="SettingsMcpToolNameListMods" xml:space="preserve">
+    <value>List local mods</value>
+  </data>
+  <data name="SettingsMcpToolNameListTags" xml:space="preserve">
+    <value>List tags</value>
+  </data>
+  <data name="SettingsMcpToolNameGetUploadDraft" xml:space="preserve">
+    <value>Read upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameSaveUploadDraft" xml:space="preserve">
+    <value>Write upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameClearUploadDraft" xml:space="preserve">
+    <value>Delete upload draft</value>
+  </data>
+  <data name="SettingsMcpToolNameMcpDescribeCapabilities" xml:space="preserve">
+    <value>Describe MCP capabilities</value>
+  </data>
+  <data name="SettingsMcpToolNameGetPlaysetsPage" xml:space="preserve">
+    <value>Read play sets page</value>
+  </data>
+  <data name="SettingsMcpToolNameGetSettingsPage" xml:space="preserve">
+    <value>Read settings page</value>
+  </data>
+  <data name="SettingsMcpToolNameGetPlaySetDetail" xml:space="preserve">
+    <value>Read play set detail</value>
+  </data>
+  <data name="SettingsMcpToolNameGetSaveBackups" xml:space="preserve">
+    <value>List save backups</value>
+  </data>
+  <data name="SettingsMcpToolNameGetWorkshopSubscription" xml:space="preserve">
+    <value>Read subscription state</value>
+  </data>
+  <data name="SettingsMcpToolNameSetSetting" xml:space="preserve">
+    <value>Change a setting</value>
+  </data>
+  <data name="SettingsMcpToolNameCreatePlaySet" xml:space="preserve">
+    <value>Create play set</value>
+  </data>
+  <data name="SettingsMcpToolNameRenamePlaySet" xml:space="preserve">
+    <value>Rename play set</value>
+  </data>
+  <data name="SettingsMcpToolNameDeletePlaySet" xml:space="preserve">
+    <value>Delete play set</value>
+  </data>
+  <data name="SettingsMcpToolNameSetActivePlaySet" xml:space="preserve">
+    <value>Activate play set</value>
+  </data>
+  <data name="SettingsMcpToolNameSetModEnabled" xml:space="preserve">
+    <value>Enable or disable mod</value>
+  </data>
+  <data name="SettingsMcpToolNameSetModOrder" xml:space="preserve">
+    <value>Reorder mods</value>
+  </data>
+  <data name="SettingsMcpToolNameSetDlcEnabled" xml:space="preserve">
+    <value>Enable or disable DLC</value>
+  </data>
+  <data name="SettingsMcpToolNameSubscribeWorkshopItem" xml:space="preserve">
+    <value>Subscribe workshop item</value>
+  </data>
+  <data name="SettingsMcpToolNameUnsubscribeWorkshopItem" xml:space="preserve">
+    <value>Unsubscribe workshop item</value>
+  </data>
+  <data name="SettingsMcpToolNameCreateSaveBackup" xml:space="preserve">
+    <value>Create save backup</value>
+  </data>
+  <data name="SettingsMcpToolNameRestoreSaveBackup" xml:space="preserve">
+    <value>Restore save backup</value>
+  </data>
+  <data name="SettingsMcpToolNameDeleteSaveBackup" xml:space="preserve">
+    <value>Delete save backup</value>
+  </data>
   <data name="SettingsMcpToolSummary" xml:space="preserve">
     <value>Each row lists the capability that grants the tool; check them per access key. Write tools run in the launcher; MCP never publishes mods.</value>
   </data>

@@ -281,6 +281,14 @@ public sealed class PlaysetConfigRepository : IPlaySetRepository
         => Task.FromResult(AppResult<bool>.Fail(ErrorKind.Unsupported, "unsupported-format:playset-config"));
 
     /// <inheritdoc />
+    /// <remarks>CS2 路径由 PDX Mods 目录结构决定，批量对齐是空操作。</remarks>
+    public Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken)
+        => Task.FromResult(AppResult<int>.Ok(0));
+
+    /// <inheritdoc />
     /// <remarks>CS2 的 mod 没有 V0 注册 ID 概念。</remarks>
     public Task<AppResult<bool>> UpdateModRegistryIdAsync(
         GameInstallation game,

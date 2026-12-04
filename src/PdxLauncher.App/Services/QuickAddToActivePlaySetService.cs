@@ -2,6 +2,7 @@ namespace PdxLauncher.App.Services;
 
 using PdxLauncher.Core.Abstractions;
 using PdxLauncher.Core.Contracts;
+using PdxLauncher.Core.Playsets;
 
 /// <summary>快捷添加到当前激活播放集的结果类别。</summary>
 public enum QuickAddToActivePlaySetStatus
@@ -45,13 +46,15 @@ public sealed class QuickAddToActivePlaySetService
     private readonly ILoadFileWriter _loadFiles;
     private readonly IDlcCatalog _dlcs;
     private readonly IAppLogger _logger;
+    private readonly ModPathRelocator? _pathRelocator;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public QuickAddToActivePlaySetService(
         IPlaySetRepository playSets,
         ILoadFileWriter loadFiles,
         IDlcCatalog dlcs,
-        IAppLogger logger)
+        IAppLogger logger,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(playSets);
         ArgumentNullException.ThrowIfNull(loadFiles);
@@ -61,6 +64,7 @@ public sealed class QuickAddToActivePlaySetService
         _loadFiles = loadFiles;
         _dlcs = dlcs;
         _logger = logger;
+        _pathRelocator = pathRelocator;
     }
 
     /// <summary>把 <paramref name="entry"/> 追加到 <paramref name="game"/> 当前激活播放集末尾。</summary>
@@ -118,7 +122,7 @@ public sealed class QuickAddToActivePlaySetService
                 .ConfigureAwait(false);
             var dlcs = PlaySetEditor.MergeDlcs(savedDlcs, dlcCatalog);
 
-            var editor = new PlaySetEditor(_playSets, _loadFiles, _logger);
+            var editor = new PlaySetEditor(_playSets, _loadFiles, _logger, _pathRelocator);
             var save = await editor
                 .SaveAsync(game, active.Id, ordered, dlcs, dlcCatalog, cancellationToken)
                 .ConfigureAwait(false);

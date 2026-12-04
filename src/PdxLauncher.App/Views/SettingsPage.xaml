@@ -2046,28 +2046,52 @@
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{x:Bind L.SettingsMcpRecentCalls, Mode=OneWay}"
                                            Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <!-- 三个筛选的选中项由 VM 双向绑定；选项列表随语言重建，
+                                     选中项按机器名/枚举值重新解析，不再用 SelectedIndex（
+                                     ItemsSource 晚于 XAML 到达时会被强制成 -1，框就空着）。 -->
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ComboBox x:Name="McpFilterToolBox"
-                                              Header="{x:Bind L.SettingsMcpFilterTool, Mode=OneWay}"
-                                              ItemsSource="{x:Bind ViewModel.McpFilterToolOptions, Mode=OneWay}"
-                                              DisplayMemberPath="Label"
-                                              SelectedIndex="0"
-                                              SelectionChanged="OnMcpFilterChanged"
-                                              AutomationProperties.AutomationId="cmbMcpFilterTool" />
-                                    <ComboBox x:Name="McpFilterOutcomeBox"
-                                              Header="{x:Bind L.SettingsMcpFilterOutcome, Mode=OneWay}"
-                                              ItemsSource="{x:Bind ViewModel.McpFilterOutcomeOptions, Mode=OneWay}"
-                                              DisplayMemberPath="Label"
-                                              SelectedIndex="0"
-                                              SelectionChanged="OnMcpFilterChanged"
-                                              AutomationProperties.AutomationId="cmbMcpFilterOutcome" />
-                                    <ComboBox x:Name="McpFilterKeyBox"
-                                              Header="{x:Bind L.SettingsMcpFilterKey, Mode=OneWay}"
-                                              ItemsSource="{x:Bind ViewModel.McpFilterKeyOptions, Mode=OneWay}"
-                                              DisplayMemberPath="Label"
-                                              SelectedIndex="0"
-                                              SelectionChanged="OnMcpFilterChanged"
-                                              AutomationProperties.AutomationId="cmbMcpFilterKey" />
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{x:Bind L.SettingsMcpFilterTool, Mode=OneWay}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <controls:PdxDropDown x:Name="McpFilterToolBox"
+                                                  AutomationProperties.AutomationId="cmbMcpFilterTool"
+                                                  AutomationProperties.Name="{x:Bind L.SettingsMcpFilterTool, Mode=OneWay}"
+                                                  MinWidth="200"
+                                                  ItemsSource="{x:Bind ViewModel.McpFilterToolOptions, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectedItem="{x:Bind ViewModel.McpSelectedToolFilter, Mode=TwoWay}"
+                                                  PlaceholderText="{x:Bind L.CommonAll, Mode=OneWay}"
+                                                  SelectionChanged="OnMcpFilterChanged" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{x:Bind L.SettingsMcpFilterOutcome, Mode=OneWay}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <controls:PdxDropDown x:Name="McpFilterOutcomeBox"
+                                                  AutomationProperties.AutomationId="cmbMcpFilterOutcome"
+                                                  AutomationProperties.Name="{x:Bind L.SettingsMcpFilterOutcome, Mode=OneWay}"
+                                                  MinWidth="160"
+                                                  ItemsSource="{x:Bind ViewModel.McpFilterOutcomeOptions, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectedItem="{x:Bind ViewModel.McpSelectedOutcomeFilter, Mode=TwoWay}"
+                                                  PlaceholderText="{x:Bind L.CommonAll, Mode=OneWay}"
+                                                  SelectionChanged="OnMcpFilterChanged" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{x:Bind L.SettingsMcpFilterKey, Mode=OneWay}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <controls:PdxDropDown x:Name="McpFilterKeyBox"
+                                                  AutomationProperties.AutomationId="cmbMcpFilterKey"
+                                                  AutomationProperties.Name="{x:Bind L.SettingsMcpFilterKey, Mode=OneWay}"
+                                                  MinWidth="200"
+                                                  ItemsSource="{x:Bind ViewModel.McpFilterKeyOptions, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectedItem="{x:Bind ViewModel.McpSelectedKeyFilter, Mode=TwoWay}"
+                                                  PlaceholderText="{x:Bind L.CommonAll, Mode=OneWay}"
+                                                  SelectionChanged="OnMcpFilterChanged" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <Button Content="{x:Bind L.SettingsMcpRefreshCalls, Mode=OneWay}"
                                         Click="OnRefreshMcpCallsClick"
@@ -2079,14 +2103,27 @@
                                           SelectionMode="None"
                                           AutomationProperties.AutomationId="lstMcpRecentCalls">
                                     <ListView.ItemTemplate>
-                                        <DataTemplate x:DataType="mcp:McpCallHistoryEntry">
-                                            <Grid Padding="12,8" ColumnSpacing="8">
+                                        <DataTemplate x:DataType="vm:McpCallRowViewModel">
+                                            <!-- 本地化工具名在前、等宽机器名在后；表里没有的工具只显示机器名。 -->
+                                            <Grid Padding="12,8" ColumnSpacing="12">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{x:Bind ToolName}" FontFamily="Consolas" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind svc:McpCallText.Format(StartedUtc, DurationMs, Outcome)}" Style="{StaticResource CaptionTextBlockStyle}" />
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <TextBlock Text="{x:Bind ToolTitle, Mode=OneWay}"
+                                                               Visibility="{x:Bind svc:XamlVisibility.FromBool(HasToolTitle), Mode=OneWay}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind ToolName, Mode=OneWay}"
+                                                               FontFamily="Consolas"
+                                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Detail, Mode=OneWay}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>

@@ -345,6 +345,9 @@ public sealed partial class ModLibraryViewModel : LocalizedObservableObject
         }
 
         await LoadAsync(Game, _pageToken, forceRefresh: true).ConfigureAwait(true);
+
+        // 刷新时顺手对账一次库里的路径：搬盘后即使重启前也能在本进程内对齐。
+        _ = PathReconciliationService.RunInBackgroundAsync(Game, _pageToken);
     }
 
     /// <summary>

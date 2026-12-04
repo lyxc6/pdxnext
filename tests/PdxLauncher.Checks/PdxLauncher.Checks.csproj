@@ -72,6 +72,13 @@
     -->
     <Compile Include="..\..\src\PdxLauncher.App\Services\WorkshopImageCache.cs" Link="Linked\WorkshopImageCache.cs" />
     <!--
+      工坊封面的后台补齐队列：翻页取消后的续传逻辑。它只依赖 Core 的
+      IAppLogger / IClock / GameInstallation / WorkshopInfoCache 与已链接的 WorkshopImageCache，
+      不碰 UI 类型，可以原样链接进来。跑错了表现为「翻回来还是空图」或「断网空转上千次」，
+      编译器看不见，所以由 WorkshopCoverBackfillChecks 钉住口径。
+    -->
+    <Compile Include="..\..\src\PdxLauncher.App\Services\WorkshopCoverBackfillService.cs" Link="Linked\WorkshopCoverBackfillService.cs" />
+    <!--
       封面目录配额（100 MB 上限、按最后写入时间删最旧）。只依赖 IFileSystem / IAppLogger / IClock，
       可以原样链接进来；WorkshopImageCache 现在依赖它，所以必须一起链接。
     -->

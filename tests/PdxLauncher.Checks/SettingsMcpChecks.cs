@@ -152,6 +152,24 @@ public static class SettingsMcpChecks
             settingsXaml.Contains("ViewModel.McpFilterToolOptions", StringComparison.Ordinal)
                 && !settingsXaml.Contains("<ComboBoxItem Content=\"list_games\"", StringComparison.Ordinal));
         ChecksContext.Check(
+            "设置 MCP: 三个筛选选中项双向绑定、不再用 SelectedIndex",
+            settingsXaml.Contains("SelectedItem=\"{x:Bind ViewModel.McpSelectedToolFilter, Mode=TwoWay}\"", StringComparison.Ordinal)
+                && settingsXaml.Contains("SelectedItem=\"{x:Bind ViewModel.McpSelectedOutcomeFilter, Mode=TwoWay}\"", StringComparison.Ordinal)
+                && settingsXaml.Contains("SelectedItem=\"{x:Bind ViewModel.McpSelectedKeyFilter, Mode=TwoWay}\"", StringComparison.Ordinal)
+                && !settingsXaml.Contains("SelectedIndex=\"0\"", StringComparison.Ordinal)
+                && settingsVm.Contains("ResolveFilter(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "设置 MCP: 记录行显示本地化工具名 + 等宽机器名",
+            settingsXaml.Contains("x:DataType=\"vm:McpCallRowViewModel\"", StringComparison.Ordinal)
+                && settingsXaml.Contains("Text=\"{x:Bind ToolTitle, Mode=OneWay}\"", StringComparison.Ordinal)
+                && settingsXaml.Contains("Text=\"{x:Bind ToolName, Mode=OneWay}\"", StringComparison.Ordinal)
+                && settingsXaml.Contains("Text=\"{x:Bind Detail, Mode=OneWay}\"", StringComparison.Ordinal)
+                && settingsVm.Contains("new McpCallRowViewModel(entry)", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "设置 MCP: 切语言时刷新筛选选项",
+            settingsVm.Contains("protected override void Relocalize()", StringComparison.Ordinal)
+                && settingsVm.Contains("RefreshMcpFilterOptions();", StringComparison.Ordinal));
+        ChecksContext.Check(
             "设置 MCP: 最近调用空态使用反向可见性",
             settingsXaml.Contains("FromBoolInverse(ViewModel.HasMcpRecentCalls)", StringComparison.Ordinal));
         ChecksContext.Check(

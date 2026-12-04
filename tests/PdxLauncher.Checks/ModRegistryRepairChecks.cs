@@ -221,6 +221,9 @@ public static class ModRegistryRepairChecks
         public Task<AppResult<bool>> UpdateModPathsAsync(GameInstallation game, Guid modId, string? dirPath, string? archivePath, CancellationToken cancellationToken) =>
             inner.UpdateModPathsAsync(game, modId, dirPath, archivePath, cancellationToken);
 
+        public Task<AppResult<int>> UpdateModPathsBatchAsync(GameInstallation game, IReadOnlyList<ModPathUpdate> updates, CancellationToken cancellationToken) =>
+            inner.UpdateModPathsBatchAsync(game, updates, cancellationToken);
+
         public Task<AppResult<bool>> UpdateModRegistryIdAsync(GameInstallation game, Guid modId, string? gameRegistryId, CancellationToken cancellationToken) =>
             Task.FromResult(AppResult<bool>.Fail(ErrorKind.Io, "forced-registry-write-failure"));
 

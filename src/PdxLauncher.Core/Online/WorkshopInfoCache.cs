@@ -324,6 +324,15 @@ public sealed class WorkshopInfoCache
     public IReadOnlyList<WorkshopInfoCacheEntry> Snapshot(WorkshopSource source, string? gameId) =>
         _store.List(source, gameId, MaxEntries);
 
+    /// <summary>
+    /// 仍被记账引用的封面相对文件名（<c>steam/&lt;id&gt;.png</c> 这种）。
+    /// <para>
+    /// 磁盘配额清理的保护集：引用还在说明界面仍会用到这张图，删掉只会让下次重新下载；
+    /// 只有库里已无引用的孤儿文件才该按最旧优先清理。
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<string> ListCoverFiles() => _store.ListCoverFiles();
+
     /// <summary>清空缓存。删除失败只记 Warn。</summary>
     public void Clear() => _store.Clear();
 
