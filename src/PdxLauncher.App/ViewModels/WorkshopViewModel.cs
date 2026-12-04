@@ -115,6 +115,9 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
     /// <summary>后台封面补齐：翻页被取消的下载由它接着补完。</summary>
     private readonly WorkshopCoverBackfillService? _backfill;
 
+    /// <summary>封面落地器（单飞 + 记账 + 变体生成），与后台补齐共用同一实例。</summary>
+    private readonly WorkshopImageCache _covers;
+
     /// <summary>当前游戏的注册 ID（PDX 查询用）；null 表示还没选游戏。</summary>
     private string? _gameId;
 
@@ -309,7 +312,8 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         IAppLogger logger,
         WorkshopStateReader steamStates,
         ModThumbnailResolver? thumbnails = null,
-        WorkshopCoverBackfillService? backfill = null)
+        WorkshopCoverBackfillService? backfill = null,
+        WorkshopImageCache? covers = null)
     {
         ArgumentNullException.ThrowIfNull(steam);
         ArgumentNullException.ThrowIfNull(pdx);
@@ -332,6 +336,10 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
         _steamStates = steamStates;
         _thumbnails = thumbnails;
         _backfill = backfill;
+
+        // 没传封面落地器时自建一个（只依赖已注入的下载器与缓存），保证 FillOneCoverAsync 永远可用；
+        // 生产路径由 AppServices 传同一个实例，列表与后台补齐才不会重复下载。
+        _covers = covers ?? new WorkshopImageCache(AppServices.FileSystem, assets, info);
 
         SortModes = BuildSortModes(WorkshopSource.None);
         _selectedSortMode = SortModes[0];
@@ -2230,7 +2238,7 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
 
             await Task.WhenAll(pending.Select(row =>
                     Task.Run(
-                        () => FillOneCoverAsync(row, gate, root, token, dispatcher, lifetime),
+                        () => FillOneCoverAsync(row, gate, dispatcher, lifetime),
                         token)))
                 .ConfigureAwait(true);
         }
@@ -2261,33 +2269,33 @@ public sealed partial class WorkshopViewModel : LocalizedObservableObject
     }
 
     /// <summary>下载并登记一张封面；在线程池上跑，只有行属性与进度回 UI 线程。</summary>
+    /// <param name="row">要补封面的行。</param>
+    /// <param name="gate">并发闸门（本页最多 6 张同时下）。</param>
+    /// <param name="dispatcher">UI 线程派发器。</param>
+    /// <param name="lifetime">本轮令牌源。</param>
+    /// <remarks>
+    /// 走 <see cref="WorkshopImageCache.EnsureCoverAsync"/> 而不是直接调下载器：它自带按 URL 的单飞合并，
+    /// 后台补齐与列表页同时盯上同一张图时只会真正下载一次（实测直连下载器会落两份字节）。
+    /// </remarks>
     private async Task FillOneCoverAsync(
         WorkshopRowViewModel row,
         SemaphoreSlim gate,
-        string root,
-        CancellationToken token,
         Microsoft.UI.Dispatching.DispatcherQueue? dispatcher,
         CancellationTokenSource lifetime)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false);
+        await gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
         try
         {
-            token.ThrowIfCancellationRequested();
-            var target = AppServices.FileSystem.Combine(root, row.CoverCacheKey);
-            var local = await _assets.DownloadAsync(row.CoverUrl!, target, token).ConfigureAwait(false);
+            lifetime.Token.ThrowIfCancellationRequested();
+            var local = await _covers
+                .EnsureCoverAsync(row.Source, row.Id, row.CoverUrl, lifetime.Token)
+                .ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(local))
             {
                 // 记一次退避：后台补齐不会立刻重打这一条，避免限流/断网时反复重试同一张图。
                 _backfill?.RecordFailure(row.Source, row.Id);
                 return;
             }
-
-            // 记下文件名（含来源子目录），下次这条 id 再出现直接绑本地文件。
-            // 这一步是同步 SQLite 写，必须留在当前线程，别带回 UI。
-            _info.SetCover(
-                WorkshopInfoCache.Key(row.Source, row.Id),
-                row.CoverCacheKey + Path.GetExtension(local),
-                row.CoverUrl);
 
             SetCoverPath(row, local, dispatcher);
         }

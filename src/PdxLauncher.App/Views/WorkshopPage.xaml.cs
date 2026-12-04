@@ -51,7 +51,8 @@ public sealed partial class WorkshopPage : Page
                 AppServices.WorkshopStates,
                 AppServices.Logger),
             AppServices.ThumbnailResolver,
-            AppServices.CoverBackfill);
+            AppServices.CoverBackfill,
+            AppServices.WorkshopCovers);
         _globalBusyBinding = new GlobalBusyBinding(_viewModel, Keys.ShellLoadingWorkshop, nameof(WorkshopViewModel.IsBusy));
         _globalBusyBinding.Refresh();
 

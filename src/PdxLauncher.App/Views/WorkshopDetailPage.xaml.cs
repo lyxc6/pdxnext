@@ -63,12 +63,9 @@ public sealed partial class WorkshopDetailPage : Page
                 AppServices.WorkshopItemPages,
                 AppServices.PlaySets,
                 AppServices.Logger),
-            new WorkshopImageCache(
-                AppServices.FileSystem,
-                AppServices.Assets,
-                AppServices.WorkshopInfo,
-                AppServices.Covers,
-                path => ThumbnailVariants.GenerateInBackground(AppServices.FileSystem, AppServices.Logger, path, CancellationToken.None)),
+
+            // 与列表页 / 后台补齐共用同一个落地器：按 URL 单飞，同一张图在详情与列表并发请求时只下一天。
+            AppServices.WorkshopCovers,
             new WorkshopSubscriptionService(
                 AppServices.PdxMods,
                 AppServices.Account,

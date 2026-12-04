@@ -73,6 +73,13 @@ public static class AppServices
     /// </summary>
     public static WorkshopCoverBackfillService CoverBackfill { get; private set; } = null!;
 
+    /// <summary>
+    /// 工坊封面/截图的落地器（单飞合并 + 记账 + 配额 + 96/256 变体）。
+    /// 列表页、详情页、后台补齐**共用这一个实例**：各建一份会让同一张图被重复下载
+    /// （实测列表与补齐并发抢同一 URL，落了两份字节）。
+    /// </summary>
+    public static WorkshopImageCache WorkshopCovers { get; private set; } = null!;
+
     /// <summary>播放集保存闸门：Mods 自动保存 / DLC 保存 / 激活集加载文件补写共用一把锁，串行化整份写库。</summary>
     public static PlaySetSaveGate PlaySetSaveGate { get; } = new();
 
@@ -563,15 +570,16 @@ public static class AppServices
             // 下次进页面又要重下 —— 后台补齐等于白做。只有孤儿文件才参与清理。
             protectedFiles: workshopInfo.ListCoverFiles);
 
-        // 后台补齐与列表/详情共用同一个封面落地器（单飞、记账、配额回调都在里面）。
+        // 后台补齐与列表/详情共用同一个封面落地器（单飞、记账、配额回调、变体生成都在里面）。
+        WorkshopCovers = new WorkshopImageCache(
+            fileSystem,
+            assets,
+            workshopInfo,
+            Covers,
+            path => ThumbnailVariants.GenerateInBackground(fileSystem, logger, path, CancellationToken.None));
         CoverBackfill = new WorkshopCoverBackfillService(
             workshopInfo,
-            new WorkshopImageCache(
-                fileSystem,
-                assets,
-                workshopInfo,
-                Covers,
-                path => ThumbnailVariants.GenerateInBackground(fileSystem, logger, path, CancellationToken.None)),
+            WorkshopCovers,
             logger,
             clock);
         HttpThrottle = httpThrottle;
