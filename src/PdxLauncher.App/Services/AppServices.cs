@@ -218,6 +218,11 @@ public static class AppServices
     {
         ArgumentNullException.ThrowIfNull(game);
 
+        // 搬迁止血：启动前把库里的陈旧路径对齐到磁盘真路径，再把加载文件纠正过来。
+        // 官方启动器可能在我们不参与时按它自己的旧库写坏 content_load.json；这里是全部
+        // 启动入口（主页 / 游戏库卡片 / Mod 编辑器调试）的唯一咽喉。失败只记日志，不阻断启动。
+        await AlignPathsBeforeLaunchAsync(game, cancellationToken).ConfigureAwait(false);
+
         LaunchAuth? auth = null;
         if (KnownGames.IsKnown(game.GameId))
         {
@@ -250,6 +255,58 @@ public static class AppServices
         }
 
         return AppResult<LaunchRequest>.Ok(new LaunchRequest(customPath, customArgs, continueLastSave, auth));
+    }
+
+    /// <summary>
+    /// 启动前的路径对账 + 加载文件对齐。任何一步失败只记 Warn：启动本身必须优先。
+    /// </summary>
+    private static async Task AlignPathsBeforeLaunchAsync(
+        GameInstallation game,
+        CancellationToken cancellationToken)
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var reconciler = new PdxLauncher.Core.Playsets.ModPathReconciler(
+                FileSystem, Logger, PlaySets, PathRelocator);
+
+            // 1) 库里的旧盘路径落库（只动激活播放集涉及的 mod，快路径）。
+            var fixedRows = await reconciler
+                .RunAsync(game, PdxLauncher.Core.Playsets.PathReconcileScope.ActivePlaySet, cancellationToken)
+                .ConfigureAwait(false);
+
+            // 2) 设置里的「其它可执行文件」绝对路径：游戏搬盘后按文件名找回或回落标准 exe。
+            if (PdxLauncher.Core.Playsets.ModPathReconciler.ReconcilePreferredExe(
+                    game, Settings.PreferredLaunchExePaths, FileSystem.FileExists))
+            {
+                SaveSettings();
+                Logger.Info("启动前已修正「其它可执行文件」路径（gameId=" + game.GameId + "）");
+            }
+
+            // 3) 加载文件与重算内容对齐（有差异才写）。
+            var aligned = game.WritesLoadFile
+                ? await ActivePlaySetLoadFileWriter
+                    .EnsureAlignedAsync(game, cancellationToken)
+                    .ConfigureAwait(false)
+                : AppResult<int>.Ok(0);
+
+            Logger.Info("启动前路径对齐完成（gameId=" + game.GameId + "，写回 " + fixedRows
+                + " 行，加载文件差异 " + (aligned.IsSuccess ? aligned.Value : -1)
+                + " 处，耗时 " + started.ElapsedMilliseconds + " ms）");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("启动前路径对齐失败，继续启动（gameId=" + game.GameId + "）：" + ex.Message);
+        }
     }
 
     /// <summary>当前选中的游戏；由游戏库页/外壳页设置，其它页面只读。</summary>

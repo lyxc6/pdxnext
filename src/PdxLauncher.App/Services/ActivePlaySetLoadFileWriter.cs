@@ -13,6 +13,75 @@ using PdxLauncher.Core.Contracts;
 /// </summary>
 public static class ActivePlaySetLoadFileWriter
 {
+    /// <summary>
+    /// 启动前对齐：读现有加载文件，与「按磁盘真实位置重算」的内容比对，不一致才原子重写。
+    /// <para>
+    /// 官方启动器可能在我们不参与时按它自己那份陈旧库写坏 content_load.json（真机：20 条路径
+    /// 指向不存在的 D:\app\Steam）。本方法让每个启动入口都把加载文件纠正回真路径，
+    /// 且只在真有差异时写盘（幂等）。失败只 Warn，绝不阻断启动。
+    /// </para>
+    /// </summary>
+    public static async Task<AppResult<int>> EnsureAlignedAsync(
+        GameInstallation game,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!game.WritesLoadFile)
+        {
+            return AppResult<int>.Ok(0);
+        }
+
+        await AppServices.PlaySetSaveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var playSet = await AppServices.PlaySets
+                .GetActivePlaySetAsync(game, cancellationToken)
+                .ConfigureAwait(false);
+            if (playSet is null)
+            {
+                return AppResult<int>.Ok(0);
+            }
+
+            // Router 读边界已重定位；这里再传 relocator 让 BuildLoadFileContent 对解析失败兜底。
+            var mods = await AppServices.PlaySets
+                .GetPlaySetModsAsync(game, playSet.Id, cancellationToken)
+                .ConfigureAwait(false);
+            var savedDlcs = await AppServices.PlaySets
+                .GetPlaySetDlcsAsync(game, playSet.Id, cancellationToken)
+                .ConfigureAwait(false);
+            var dlcCatalog = await AppServices.Dlcs
+                .DiscoverAsync(game, cancellationToken)
+                .ConfigureAwait(false);
+            var dlcs = PlaySetEditor.MergeDlcs(savedDlcs, dlcCatalog);
+
+            var expected = PlaySetEditor
+                .BuildLoadFileContent(game, mods, dlcs, dlcCatalog, AppServices.PathRelocator)
+                .Content;
+            var actual = await AppServices.LoadFiles
+                .ReadAsync(game, cancellationToken)
+                .ConfigureAwait(false);
+
+            var diffs = PlaySetEditor.CompareContent(game, expected, actual);
+            if (diffs.Count == 0)
+            {
+                return AppResult<int>.Ok(0);
+            }
+
+            await AppServices.LoadFiles
+                .WriteAsync(game, expected, cancellationToken)
+                .ConfigureAwait(false);
+            AppServices.Logger.Info("启动前已对齐加载文件（gameId=" + game.GameId + "，差异 "
+                + diffs.Count + " 处：" + string.Join("; ", diffs) + "）");
+            return AppResult<int>.Ok(diffs.Count);
+        }
+        finally
+        {
+            AppServices.PlaySetSaveGate.Release();
+        }
+    }
+
     /// <summary>读取当前激活播放集并原子写加载文件。</summary>
     /// <param name="game">当前游戏。</param>
     /// <param name="cancellationToken">取消令牌。</param>
