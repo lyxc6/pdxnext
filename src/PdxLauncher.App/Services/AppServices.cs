@@ -61,6 +61,25 @@ public static class AppServices
     /// <summary>mod 路径重定位器（读边界 / 写盘前统一重定位用），与 <see cref="LibrarySnapshot"/> 共用同一快照。</summary>
     public static ModPathRelocator PathRelocator { get; private set; } = null!;
 
+    /// <summary>
+    /// 本地缩略图解析器：Mod 库 / 播放集 / 创意工坊列表共用同一套「目录里找 thumbnail.png」的规则。
+    /// 工坊列表用它给「已安装的 mod」首帧出图，不必等网络下载。
+    /// </summary>
+    public static ModThumbnailResolver ThumbnailResolver { get; private set; } = null!;
+
+    /// <summary>
+    /// 创意工坊封面的后台补齐队列：翻页被取消的下载由它按低速率补完。
+    /// 与列表页 / 详情页共用同一份 <see cref="WorkshopInfoCache"/> 记账。
+    /// </summary>
+    public static WorkshopCoverBackfillService CoverBackfill { get; private set; } = null!;
+
+    /// <summary>
+    /// 工坊封面/截图的落地器（单飞合并 + 记账 + 配额 + 96/256 变体）。
+    /// 列表页、详情页、后台补齐**共用这一个实例**：各建一份会让同一张图被重复下载
+    /// （实测列表与补齐并发抢同一 URL，落了两份字节）。
+    /// </summary>
+    public static WorkshopImageCache WorkshopCovers { get; private set; } = null!;
+
     /// <summary>播放集保存闸门：Mods 自动保存 / DLC 保存 / 激活集加载文件补写共用一把锁，串行化整份写库。</summary>
     public static PlaySetSaveGate PlaySetSaveGate { get; } = new();
 
@@ -449,7 +468,8 @@ public static class AppServices
         LocalTranslationRuntime? localTranslation = null,
         LibrarySnapshot? librarySnapshot = null,
         ModPathRelocator? pathRelocator = null,
-        Func<GameInstallation, IPlaySetRepository>? rawPlaySets = null)
+        Func<GameInstallation, IPlaySetRepository>? rawPlaySets = null,
+        ModThumbnailResolver? thumbnailResolver = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
@@ -498,6 +518,8 @@ public static class AppServices
         LibrarySnapshot = librarySnapshot
             ?? new LibrarySnapshot(() => new SteamLibraryLocator(fileSystem, logger).FindLibraries());
         PathRelocator = pathRelocator ?? new ModPathRelocator(fileSystem, logger, () => LibrarySnapshot);
+        ThumbnailResolver = thumbnailResolver
+            ?? ModThumbnailResolver.WithSnapshot(fileSystem, logger, LibrarySnapshot, modThumbnails.Cache);
 
         PlaySets = playSets;
         RawPlaySets = rawPlaySets ?? (_ => playSets);
@@ -542,7 +564,24 @@ public static class AppServices
             logger,
             clock,
             WorkshopCacheRoot,
-            onFileDeleted: workshopInfo.InvalidateCoverFile);
+            onFileDeleted: workshopInfo.InvalidateCoverFile,
+
+            // 仍被记账引用的封面一律不删：先前删掉刚补齐的图、连带清空 DB 记账，
+            // 下次进页面又要重下 —— 后台补齐等于白做。只有孤儿文件才参与清理。
+            protectedFiles: workshopInfo.ListCoverFiles);
+
+        // 后台补齐与列表/详情共用同一个封面落地器（单飞、记账、配额回调、变体生成都在里面）。
+        WorkshopCovers = new WorkshopImageCache(
+            fileSystem,
+            assets,
+            workshopInfo,
+            Covers,
+            path => ThumbnailVariants.GenerateInBackground(fileSystem, logger, path, CancellationToken.None));
+        CoverBackfill = new WorkshopCoverBackfillService(
+            workshopInfo,
+            WorkshopCovers,
+            logger,
+            clock);
         HttpThrottle = httpThrottle;
         Translation = translation;
         LocalTranslation = localTranslation;

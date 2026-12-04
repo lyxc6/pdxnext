@@ -19,6 +19,7 @@ public static class CoverQuotaChecks
         var before = ChecksContext.Failures;
 
         CheckSelectVictims();
+        CheckProtectedFiles();
         CheckEnforce(fileSystem);
         CheckDeletedCallback(fileSystem);
 
@@ -51,6 +52,37 @@ public static class CoverQuotaChecks
         ChecksContext.Check(
             "封面配额：刚写过的文件不删",
             CoverDiskQuota.SelectVictims(allRecent, 4 * 1024, 0, now, age).Count == 0);
+    }
+
+    /// <summary>
+    /// 引用保护：仍被记账引用的封面即使最旧也不删，只清孤儿文件；
+    /// 原图的 96/256 变体随原图一起受保护。
+    /// </summary>
+    private static void CheckProtectedFiles()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var age = TimeSpan.FromMinutes(30);
+        const string Root = @"C:\c";
+
+        var files = new List<CoverFile>
+        {
+            // 最旧，但被引用：不删。
+            new(Root + @"\steam\referenced.jpg", 1024, now - TimeSpan.FromHours(6)),
+            // 引用原图的变体：也不删（删了列表就得每次重新缩一遍）。
+            new(Root + @"\steam\referenced.96.png", 1024, now - TimeSpan.FromHours(5)),
+            // 孤儿文件：可以删。
+            new(Root + @"\steam\orphan.png", 1024, now - TimeSpan.FromHours(4)),
+        };
+
+        var protectedFiles = new[] { "steam/referenced.jpg" };
+        var victims = CoverDiskQuota.SelectVictims(files, 3 * 1024, 1024, now, age, protectedFiles, Root);
+
+        ChecksContext.Equal("封面配额：引用保护只删孤儿", 1, victims.Count);
+        ChecksContext.Equal("封面配额：引用中的封面不删", Root + @"\steam\orphan.png", victims[0].Path);
+
+        // 引用集为空 = 不做保护，退回旧行为（最旧优先）。
+        var unprotected = CoverDiskQuota.SelectVictims(files, 3 * 1024, 1024, now, age, [], Root);
+        ChecksContext.Equal("封面配额：无引用集时按最旧优先", Root + @"\steam\referenced.jpg", unprotected[0].Path);
     }
 
     private static void CheckEnforce(IFileSystem fs)

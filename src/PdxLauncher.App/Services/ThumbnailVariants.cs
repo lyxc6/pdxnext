@@ -127,7 +127,13 @@ public static class ThumbnailVariants
             return;
         }
 
-        var source = await StorageFile.GetFileFromPathAsync(path);
+        // WinRT 的 StorageFile 不接受混用分隔符的路径（封面文件名带 "steam/" 前缀拼出来就是
+        // "...\workshop-info\steam/123.jpg"），实测直接抛 COMException UNABLE_TO_MASK_PATH，
+        // 于是 96/256 两档变体一张也生成不出来、列表只能解码 1900px 原图。
+        // 交给 WinRT 之前统一换成平台分隔符。
+        var normalized = fileSystem.GetFullPath(path);
+
+        var source = await StorageFile.GetFileFromPathAsync(normalized);
         using var input = await source.OpenAsync(FileAccessMode.Read);
         var decoder = await BitmapDecoder.CreateAsync(input);
 
@@ -151,7 +157,7 @@ public static class ThumbnailVariants
             ExifOrientationMode.IgnoreExifOrientation,
             ColorManagementMode.DoNotColorManage);
 
-        var directory = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(path));
+        var directory = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(normalized));
         var file = await directory.CreateFileAsync(Path.GetFileName(target), CreationCollisionOption.ReplaceExisting);
         using var output = await file.OpenAsync(FileAccessMode.ReadWrite);
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);

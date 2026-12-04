@@ -321,6 +321,39 @@ public sealed class SqliteWorkshopItemStore : IWorkshopItemStore
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<string> ListCoverFiles()
+    {
+        try
+        {
+            using var connection = _database.Open();
+
+            // 两张表都可能持有封面记账：列表条目的 cover_file 与合集子项的 workshop_covers.cover_file。
+            // 一次性取回来，配额清理按「是否在集合里」判定保护，不做单行回查。
+            var rows = connection.Query(
+                "SELECT cover_file FROM workshop_items WHERE cover_file IS NOT NULL AND cover_file <> '' " +
+                "UNION " +
+                "SELECT cover_file FROM workshop_covers WHERE cover_file IS NOT NULL AND cover_file <> ''");
+
+            var files = new List<string>(rows.Count);
+            foreach (var row in rows)
+            {
+                var value = GetString(row, "cover_file");
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    files.Add(value);
+                }
+            }
+
+            return files;
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            _logger.Warn("读取工坊封面引用集失败：" + exception.Message);
+            return [];
+        }
+    }
+
+    /// <inheritdoc />
     public void Clear()
     {
         try
