@@ -2359,6 +2359,9 @@ public sealed class ModsViewModel : LocalizedObservableObject
             var current = SelectedPlaySet;
             await SelectPlaySetAsync(current, cancellationToken).ConfigureAwait(true);
             await SaveAsync(cancellationToken, writeLoadFile: true).ConfigureAwait(true);
+
+            // 顺手对账一次整个 mod 库：修复入口逐条改的只是其中几条，其余陈旧路径也一起落库。
+            _ = PathReconciliationService.RunInBackgroundAsync(game, cancellationToken);
             StatusMessage = T(Keys.ModsRepairDone, applied.Value);
         }
         catch (OperationCanceledException)

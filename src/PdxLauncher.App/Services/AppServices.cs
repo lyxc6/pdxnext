@@ -677,6 +677,29 @@ public static class AppServices
     /// <summary>登记一次延迟写（设置页连续改动时合并成一次落盘），失败只能在延迟到期后记日志。</summary>
     public static void SaveSettingsDeferred() => SettingsStore.SaveDeferred(Settings);
 
+    /// <summary>
+    /// 让共享 Steam 库快照与所有依赖它的扫描缓存一起失效：搬迁 / 新挂载库后下一次读取
+    /// 会重新探测库根并重扫 mod / DLC / 缩略图。只失效，不重新扫描，调用方下次读时自然重建。
+    /// </summary>
+    public static void InvalidateLibrarySnapshotAndCaches()
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        LibrarySnapshot.Invalidate();
+        if (Mods is IScanCacheInvalidator mods)
+        {
+            mods.ClearCache();
+        }
+        if (Dlcs is IScanCacheInvalidator dlcs)
+        {
+            dlcs.ClearCache();
+        }
+        WorkshopStates.Clear();
+    }
+
     /// <summary>把尚未执行的延迟写立刻落盘；关闭窗口 / 退出前必须调用，否则最后一次改动会丢。</summary>
     public static AppResult<bool> FlushSettings() => SettingsStore.Flush();
 
