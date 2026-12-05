@@ -341,7 +341,15 @@ finally {
 }
 
 # ---------------------------------------------------------------- 指标分析（交给 perf-report.ps1）
-Write-Host "正在解析 ETW 跟踪数据 ($OutputDir)..." -ForegroundColor Cyan
+# winapp 的 analysis/*.ndjson 是按需生成的：必须先跑一次 analyze 才会解码出缓存。
+# 这里跑一次轻量的 summary（结果丢弃），只为把 calls/elements/events/gc 落盘。
+Write-Host "正在解码 ETW 跟踪数据 ($OutputDir)..." -ForegroundColor Cyan
+& winapp perf analyze $OutputDir --view summary --json 2>&1 | Out-Null
+if (-not (Test-Path -LiteralPath (Join-Path $OutputDir 'analysis\calls.ndjson'))) {
+    Write-Warning "winapp 未生成 analysis/calls.ndjson；perf-report 将无法自算指标（可能是 0 事件 trace 或解码失败）"
+}
+
+Write-Host "正在计算指标..." -ForegroundColor Cyan
 $reportArgs = @('-File', $reportScript, '-CaptureDir', $OutputDir, '-ExpectedScenarios', $Scenario, '-NoCrossCheck')
 $reportRaw = & pwsh -NoProfile -ExecutionPolicy Bypass @reportArgs 2>&1
 $reportExit = $LASTEXITCODE
