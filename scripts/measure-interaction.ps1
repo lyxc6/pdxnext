@@ -244,6 +244,22 @@ function Invoke-Scroll {
     }
 }
 
+# 导航到某页后，等目标列表真正出现在 UIA 树里再滚动。
+# 固定 sleep 3 秒对 ModLibrary（要加载 mod 列表）不够，会让整个滚动窗口变成空场景。
+function Wait-ForElement {
+    param([string]$AutomationId, [int]$TimeoutSeconds = 15)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $inspect = & winapp ui inspect -a $TargetPid 2>&1
+        $text = ($inspect | ForEach-Object { $_.ToString() }) -join "`n"
+        if ($text -match [regex]::Escape($AutomationId)) {
+            return $true
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
 try {
     winapp perf mark $captureId --name "benchmark-start" | Out-Null
 
@@ -270,24 +286,29 @@ try {
         switch ($Page) {
             'Achievements' {
                 & winapp ui invoke navAchievements -a $TargetPid 2>&1 | Out-Null
-                Start-Sleep -Seconds 3
+                Start-Sleep -Seconds 2
                 $listId = 'listAchievements'
             }
             'Mods' {
                 & winapp ui invoke navPlaySets -a $TargetPid 2>&1 | Out-Null
-                Start-Sleep -Seconds 3
+                Start-Sleep -Seconds 2
                 $listId = 'lstMods'
             }
             'ModLibrary' {
                 & winapp ui invoke navModLibrary -a $TargetPid 2>&1 | Out-Null
-                Start-Sleep -Seconds 3
+                Start-Sleep -Seconds 2
                 $listId = 'lstModLibrary'
             }
             'Saves' {
                 & winapp ui invoke navSaves -a $TargetPid 2>&1 | Out-Null
-                Start-Sleep -Seconds 3
+                Start-Sleep -Seconds 2
                 $listId = 'listSaves'
             }
+        }
+
+        # 等列表真正出现（Mod 库要加载 mod 列表，可能超过 2 秒），否则整段滚动会落空。
+        if (-not (Wait-ForElement -AutomationId $listId -TimeoutSeconds 20)) {
+            [void]$scrollWarnings.Add("element-timeout $listId：导航后 20 秒仍未见该列表，滚动窗口可能为空")
         }
 
         winapp perf mark $captureId --name "scroll-start" | Out-Null
