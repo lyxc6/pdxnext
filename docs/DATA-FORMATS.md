@@ -501,7 +501,8 @@ normalizedMachineId = MachineGuid（HKLM\SOFTWARE\Microsoft\Cryptography\Machine
 | `fullPlain` | 完整（纯色边） | Uniform | Center | 无 | 完整图居中，空白处露出 `PdxWindowBackgroundBrush` 底色 |
 | `center` | 居中（原始像素） | None | Center | 无 | 1:1 原始像素居中，超出窗口的部分裁掉 |
 
-- 遮罩（`ShellScrim`）只跟「有没有背景图」联动：没有图就隐藏、窗口退回纯色底，与档位无关。
+- 整窗遮罩（`ShellScrim`，含标题栏顶部渐隐带）只在有背景图时才有意义；是否显示由「背景遮罩」开关决定（默认关，关 = 主页背景图原样显示），高对比度模式始终保留。
+- 内容页灰纱（`PdxPageVeilBrush`）恒定：深色主题 #991B1B1F / 浅色主题 #99FFFFFF / 高对比度纯黑，保证背景图上的正文可读；主页 XAML 用 `Background="Transparent"` 保持无纱。内容宿主底色恒透明（高对比度黑），不受开关影响。
 - 切档**不重新解码大图**，只改 `ImageBrush` 的 Stretch / 对齐；`fullBlur` 首次需要模糊铺底时才懒加载那 96 px 的副本。
 - 设置页改档立即重画（`MainWindow.OnBackgroundDisplayChanged` 派发到 UI 线程），重启后从 settings.json 恢复。
 

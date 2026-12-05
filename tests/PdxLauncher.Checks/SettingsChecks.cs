@@ -250,13 +250,12 @@ public static class SettingsChecks
             "页面纱：主页保持透明例外",
             Regex.IsMatch(home, "<Page[\\s\\S]*?Background=\"Transparent\"", RegexOptions.CultureInvariant));
 
-        // 颜色决策纯函数：高对比度优先，其次开关，最后深浅主题。
-        ChecksContext.Equal("页面纱：关 + 深色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.Resolve(false, false, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("页面纱：关 + 浅色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.Resolve(false, false, PageVeilThemeKind.Light));
-        ChecksContext.Equal("页面纱：开 + 深色 = 旧版深纱", PageVeilPolicy.DarkVeil, PageVeilPolicy.Resolve(true, false, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("页面纱：开 + 浅色 = 旧版白纱", PageVeilPolicy.LightVeil, PageVeilPolicy.Resolve(true, false, PageVeilThemeKind.Light));
-        ChecksContext.Equal("页面纱：高对比度 + 关仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(false, true, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("页面纱：高对比度 + 开仍然是黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(true, true, PageVeilThemeKind.Light));
+        // 颜色决策纯函数：内容页恒为旧版灰纱（主页由 XAML 透明例外），高对比度黑纱；
+        // 「背景遮罩」开关只管整窗压暗，不参与页面纱颜色。
+        ChecksContext.Equal("页面纱：深色 = 旧版深纱", PageVeilPolicy.DarkVeil, PageVeilPolicy.Resolve(false, PageVeilThemeKind.Dark));
+        ChecksContext.Equal("页面纱：浅色 = 旧版白纱", PageVeilPolicy.LightVeil, PageVeilPolicy.Resolve(false, PageVeilThemeKind.Light));
+        ChecksContext.Equal("页面纱：高对比度 + 深色 = 黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(true, PageVeilThemeKind.Dark));
+        ChecksContext.Equal("页面纱：高对比度 + 浅色 = 黑纱", PageVeilPolicy.HighContrastVeil, PageVeilPolicy.Resolve(true, PageVeilThemeKind.Light));
 
         // 整窗遮罩（ShellScrim）：没有背景图恒不显示；有图时跟同一个开关，高对比度始终保留。
         ChecksContext.Check("整窗遮罩：无背景图 = 隐藏", !PageVeilPolicy.ScrimVisible(false, false, false));
@@ -288,18 +287,13 @@ public static class SettingsChecks
             && mainWindow.Contains("PageVeilPolicy.ScrimVisible(", StringComparison.Ordinal));
         ChecksContext.Check(
             "整窗遮罩：切开关后同步刷新",
-            mainWindow.Contains("PageVeilTheme.Apply(RootGrid.ActualTheme);", StringComparison.Ordinal)
-            && mainWindow.Contains("UpdateShellScrimVisibility();", StringComparison.Ordinal));
+            mainWindow.Contains("UpdateShellScrimVisibility();", StringComparison.Ordinal));
 
-        // 内容宿主底色（NavigationView 的 ContentGrid）：关 = 全透明，开 = 框架那层灰。
-        // 框架模板键 NavigationViewContentBackground 只认控件级作用域 —— App.xaml 里的同名条目
-        // 会被 XamlControlsResources 合并字典压掉，所以覆盖必须写在 MainWindow.xaml 里。
-        ChecksContext.Equal("内容区底色：关 + 深色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.ResolveContentArea(false, false, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("内容区底色：关 + 浅色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.ResolveContentArea(false, false, PageVeilThemeKind.Light));
-        ChecksContext.Equal("内容区底色：开 + 深色 = 框架灰", PageVeilPolicy.DarkContentArea, PageVeilPolicy.ResolveContentArea(true, false, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("内容区底色：开 + 浅色 = 框架白", PageVeilPolicy.LightContentArea, PageVeilPolicy.ResolveContentArea(true, false, PageVeilThemeKind.Light));
-        ChecksContext.Equal("内容区底色：高对比度 + 关 = 黑", PageVeilPolicy.HighContrastContentArea, PageVeilPolicy.ResolveContentArea(false, true, PageVeilThemeKind.Dark));
-        ChecksContext.Equal("内容区底色：高对比度 + 开 = 黑", PageVeilPolicy.HighContrastContentArea, PageVeilPolicy.ResolveContentArea(true, true, PageVeilThemeKind.Light));
+        // 内容宿主底色（NavigationView 的 ContentGrid）：恒透明，主页才不会被额外压灰；
+        // 高对比度不透明黑保证前景文字对比度。
+        ChecksContext.Equal("内容区底色：深色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.ResolveContentArea(false));
+        ChecksContext.Equal("内容区底色：浅色 = 透明", PageVeilPolicy.Transparent, PageVeilPolicy.ResolveContentArea(false));
+        ChecksContext.Equal("内容区底色：高对比度 = 黑", PageVeilPolicy.HighContrastContentArea, PageVeilPolicy.ResolveContentArea(true));
 
         var mainWindowXaml = File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "MainWindow.xaml"));
         ChecksContext.Check(
@@ -315,6 +309,10 @@ public static class SettingsChecks
             "内容区底色：PageVeilTheme 同步刷新内容区画笔",
             File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "Services", "PageVeilTheme.cs"))
                 .Contains("PageVeilPolicy.ResolveContentArea(", StringComparison.Ordinal));
+        ChecksContext.Check(
+            "页面纱：PageVeilTheme 不读背景遮罩开关",
+            !File.ReadAllText(Path.Combine(root, "src", "PdxLauncher.App", "Services", "PageVeilTheme.cs"))
+                .Contains("PageVeilEnabled", StringComparison.Ordinal));
     }
 
     private static string? FindWorkspaceRoot()
