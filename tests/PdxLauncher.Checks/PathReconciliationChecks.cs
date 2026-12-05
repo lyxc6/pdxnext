@@ -24,6 +24,7 @@ public static class PathReconciliationChecks
 
         CheckBatchWriteSingleBackup(fs, logger, clock);
         CheckReconcilerPlanAndApply(fs, logger);
+        CheckReconcilerValidPathIsNotUnresolved(fs, logger);
         CheckReconcilerNoGuess(fs, logger);
         CheckPreferredExeFallback();
 
@@ -114,6 +115,42 @@ public static class PathReconciliationChecks
             ChecksContext.Check("第二次对账无变化（幂等）", second.IsEmpty);
             var secondApply = reconciler.ApplyAsync(game, second, CancellationToken.None).GetAwaiter().GetResult();
             ChecksContext.Equal("第二次不碰库", 0, secondApply.Value);
+        }
+        finally
+        {
+            PlaysetChecks.TryDelete(fs, root);
+        }
+    }
+
+    /// <summary>
+    /// 路径本来就有效（无需重定位）的 mod 既不算变化也不算缺失：日志里不能再报「找不到有效内容」。
+    /// <para>回归：曾经把「无变化」当成「缺失」，V3 全库 71 个 mod 全部被误报成 requires-fix。</para>
+    /// </summary>
+    private static void CheckReconcilerValidPathIsNotUnresolved(IFileSystem fs, NullLogger logger)
+    {
+        Console.WriteLine("[PathReconciliationChecks] 有效路径：不写库、不报缺失");
+        var root = PlaysetChecks.CreateTempRoot(fs, "reconcile-valid");
+        try
+        {
+            var game = CreateGame(root);
+            var library = Path.Combine(root, "SteamLibrary");
+            var existingDir = Path.Combine(library, "steamapps", "workshop", "content", AppId.ToString(), "333");
+            fs.EnsureDirectory(existingDir);
+            var metadataDir = Path.Combine(existingDir, ".metadata");
+            fs.EnsureDirectory(metadataDir);
+            fs.WriteAllTextAtomic(Path.Combine(metadataDir, "metadata.json"), "{\"name\":\"有效 mod\"}");
+
+            var mod = MakeMod(Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd"), "有效 mod", existingDir, "333");
+            var repo = new FakeRepository([mod]);
+            var relocator = new ModPathRelocator(fs, logger, () => new LibrarySnapshot(() => [library]));
+            var reconciler = new ModPathReconciler(fs, logger, repo, relocator);
+
+            var plan = reconciler.PlanAsync(game, PathReconcileScope.AllLibrary, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            ChecksContext.Equal("路径有效时检查 1 行", 1, plan.Examined);
+            ChecksContext.Check("路径有效时不产生写回", plan.IsEmpty);
+            ChecksContext.Equal("路径有效时不算缺失", 0, plan.Unresolved.Count);
+            ChecksContext.Equal("路径有效时不碰库", 0, repo.BatchCalls);
         }
         finally
         {

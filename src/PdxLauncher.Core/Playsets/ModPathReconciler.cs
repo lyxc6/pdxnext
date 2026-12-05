@@ -38,7 +38,6 @@ public sealed record PathReconcileReport(
 /// </summary>
 public sealed class ModPathReconciler
 {
-    private readonly IFileSystem _fileSystem;
     private readonly IAppLogger _logger;
     private readonly IPlaySetRepository _playSets;
     private readonly Func<GameInstallation, IPlaySetRepository> _rawRead;
@@ -57,7 +56,7 @@ public sealed class ModPathReconciler
         ModPathRelocator relocator,
         Func<GameInstallation, IPlaySetRepository>? rawRead = null)
     {
-        _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
+        ArgumentNullException.ThrowIfNull(fileSystem);
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _playSets = playSets ?? throw new ArgumentNullException(nameof(playSets));
         _relocator = relocator ?? throw new ArgumentNullException(nameof(relocator));
@@ -122,26 +121,28 @@ public sealed class ModPathReconciler
             if (!string.IsNullOrWhiteSpace(mod.DirPath))
             {
                 var result = Relocate(game, roots, mod, mod.DirPath, ModContentKind.Directory);
-                if (result.Path is not null)
-                {
-                    newDir = result.Path;
-                }
-                else
+                if (result.Path is null)
                 {
                     missingDir = true;
                 }
+                else if (result.Changed)
+                {
+                    newDir = result.Path;
+                }
+
+                // Path 非 null 且 Changed 为 false：原路径本来就有效，既不是变化也不是缺失。
             }
 
             if (!string.IsNullOrWhiteSpace(mod.ArchivePath))
             {
                 var result = Relocate(game, roots, mod, mod.ArchivePath, ModContentKind.Archive);
-                if (result.Path is not null)
-                {
-                    newArchive = result.Path;
-                }
-                else
+                if (result.Path is null)
                 {
                     missingArchive = true;
+                }
+                else if (result.Changed)
+                {
+                    newArchive = result.Path;
                 }
             }
 
@@ -212,25 +213,24 @@ public sealed class ModPathReconciler
         }
     }
 
-    private (string? Path, bool WasMissing) Relocate(
+    private (string? Path, bool Changed) Relocate(
         GameInstallation game,
         RelocationRoots roots,
         PlaySetMod mod,
         string path,
         ModContentKind kind)
     {
-        var exists = kind == ModContentKind.Archive
-            ? _fileSystem.FileExists(path)
-            : _fileSystem.DirectoryExists(path);
         var workshopId = SteamWorkshop.GetWorkshopId(mod.SteamId, mod.GameRegistryId);
         var result = _relocator.TryRelocate(path, roots, game.SteamAppId, workshopId, kind);
-        if (result.IsValid && !string.IsNullOrWhiteSpace(result.Path)
-            && !string.Equals(result.Path, path, StringComparison.OrdinalIgnoreCase))
+
+        // TryRelocate 对「原路径有效」返回 Strategy=Original 且 Path 就是入参：
+        // 这种情况既没有可写回的变化，也不是缺失，必须原样报给调用方区分开。
+        if (!result.IsValid || string.IsNullOrWhiteSpace(result.Path))
         {
-            return (result.Path, false);
+            return (null, false);
         }
 
-        return (null, !exists);
+        return (result.Path, !string.Equals(result.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
