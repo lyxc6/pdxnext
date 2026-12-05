@@ -7929,3 +7929,47 @@ mod 名和行尾三个按钮完全看不见，右栏也不能滚动到这些内�
 1. 下个版本：按 `docs/VERSIONING.md` §5.1 从 `main` 开新 `ver` 分支并先在 `main` 登记。
 2. 需要补丁时开 `ver/1.4.10`（或 1.5.x），不要在已冻结的 `ver/1.4.9` 上继续提交。
 3. 补一次「旧版本 → 1.4.9」自动更新演练，并更新 README 截图。
+
+---
+
+## 0.106 2026-12-06：1.4.10 起始体检 —— 路径对账误报修复 + Steam 探测崩溃待办
+
+对话分支：`sess/20261206-fix-reconcile-false-unresolved`（已 `--no-ff` 合回 `ver/1.4.10`，`cdb9026`）。
+
+### 0.106.1 做了什么
+
+- **修掉路径对账把有效路径误报成「找不到有效内容」**（`ModPathReconciler.Relocate`）。
+  根因是调用方只判 `TryRelocate(...).Path is null`：`TryRelocate` 对「原路径本来就有效」
+  返回 `Strategy=Original` 且 `Path == 入参`，调用方把这当成「找回失败」，于是库里路径完全正确的
+  mod 全部落进 `Unresolved`。改为返回 `(Path, Changed)`：`Path` 只在真的无效时为 null，
+  「无需写回」用独立的 `Changed` 表达。构造函数里因此不再需要 `IFileSystem`（已移除该依赖）。
+- 新增自检 `PathReconciliationChecks.CheckReconcilerValidPathIsNotUnresolved`：真实磁盘布局
+  （工坊目录 + `.metadata/metadata.json`）断言 `Examined=1 / IsEmpty / Unresolved=0 / 不碰库`。
+
+### 0.106.2 验证
+
+- 修复前真机复现：V3 全库 `examined=71 changes=0 unresolved=71`（`ActivePlaySet` 24 条同样全误报）。
+  修复后同一份真实数据：`examined=71 changes=0 unresolved=0`、`ActivePlaySet` 24 条同样 0。
+- `cmd /c dev.cmd build`：0 警告 0 错误，`检查类: 212，失败: 0`，`DEV_RESULT=PASS`。
+- 真机启动一轮（05:43）：日志只有 `后台路径对账完成（gameId=victoria3，写回 0 行，耗时 349 ms）`，
+  不再出现 71 个 mod 丢失的 WARN。
+
+### 0.106.3 没做什么 / 待办
+
+- **Steam 授权探测（`--steam-host probe`）在 V3 上 100% 崩溃，未修**：`exit=-1073741819`
+  （0xC0000005），崩在 `SteamDllProbe.ReadSteamId` 里对 `SteamAPI_SteamUser_v021()` 的调用之后。
+  已用独立原生探针复现：`SteamAPI_Init` 返回 1 成功，紧接着调 `SteamAPI_SteamUser_v021/020`
+  必然访问冲突；同一个 `SteamAPI_Init` 之后调 `SteamAPI_SteamApps_v008` 则正常。
+  同一份 `steam_api64.dll` 在「只读成就」路径（`--steam-host achievements`）里完全正常，
+  日志显示它自己 `Caching Steam ID: 76561198370719182`。DLC 页因此拿不到授权表，
+  只能退化为账号视图。时间线：11-25 至 12-03 该 probe 在 CK3 上一直 `exit=0`，
+  12-05 起全部崩溃（期间 `steam_api64.dll` 未变，本机只换了 V3 补丁/loader 状态）。
+  下个对话建议：先确认是否只在「打了 CreamAPI 的 V3 loader」下复现，
+  再考虑给 `ReadSteamId` 加保护（例如改用 `SteamAPI_ISteamUser_GetSteamID` 走 `SteamApps` 同族的
+  安全路径，或对 probe 单独 SKIP SteamId、只取 DLC 表）。
+- 未改动 `version.props` / `CHANGELOG.md`（协调者专属）。1.4.10 尚未发版，本条修复可进 1.4.10。
+
+### 0.106.4 下一步建议
+
+1. 处理上面的 Steam probe 崩溃（会影响 V3 / 其它打 loader 游戏的 DLC 授权判定）。
+2. 收尾 1.4.10 时按 `docs/VERSIONING.md` §4 走发版；`CHANGELOG.md` 需补本条 Fixed 条目。
