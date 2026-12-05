@@ -807,7 +807,7 @@ docs/PDX-SDK/                :: PDX.SDK 的反编译参考（只读，不参与�
                                 ilspycmd -p --nested-directories -o docs/PDX-SDK/PDX.SDK sdk/pdx/PDX.SDK.dll
                                 （Contracts / Network 同理；生成后删掉各目录的 *.csproj）
 tests/
-  PdxLauncher.Checks/          :: 211 个检查类，纯 console 自检（无 xunit，因为离线）
+  PdxLauncher.Checks/          :: 212 个检查类，纯 console 自检（无 xunit，因为离线）
   fixtures/                    :: 抓下来的真实数据样本
 docs/
   HANDOFF.md                   :: 交接文档：已完成项 / 已知缺陷 / 下一步
@@ -832,7 +832,7 @@ tools/
 > 逐字节重读批处理文件，非 ASCII 字节在 cp936 等代码页下会把行边界撕开，导致偶发的
 > `'行文件:' is not recognized as an internal or external command` 之类假报错。
 
-检查工程目前有 **211 个检查类**；其余 `.cs` 文件是自检框架与替身。
+检查工程目前有 **212 个检查类**；其余 `.cs` 文件是自检框架与替身。
 
 ---
 
@@ -842,7 +842,7 @@ tools/
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 ```
 
-输出 `检查类: 211，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
+输出 `检查类: 212，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
 launcher-settings 解析、两套加载文件格式的写入/回读、播放集与 sqlite、Mod 库只读读取、
 Mod 创建（legacy `.mod`/`descriptor.mod` 与 V3 `.metadata/metadata.json` 生成、非法输入拒绝、本地清单合并、发布记录与发布协议参数、
 工坊发布面：可见性四档映射、1 MB 与张数上限、五种 YouTube 链接解析、30 种语言码与归一化、请求 JSON 全字段往返、旧 `public` 记录回显、内嵌默认封面的 PNG 签名与落盘一致、
@@ -1118,11 +1118,15 @@ pwsh -File scripts/measure-interaction.ps1 -Scenario All
 
 ### 帧预算（Frame Budget）裁决指标
 
-| 指标 | 目标预算 | 警告线 | 严重失败线 | 典型优化手段 |
-| :--- | :--- | :--- | :--- | :--- |
-| **切页最大帧 (Max Frame)** | ≤ 200 ms | 200~500 ms | > 500 ms | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
-| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | 33.3~50 ms | > 50 ms | `ContainerContentChanging` 分相加载、项模板轻量化 |
-| **列表项实化 (GenerateItems)** | ≤ 100 ms | 100~150 ms | > 150 ms | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
-| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 20~50 ms | > 50 ms | 减少高频分配、避免循环内闭包与大字符串拼接 |
+阈值的唯一来源是 [`scripts/perf-budgets.json`](../scripts/perf-budgets.json)；下表只是人读摘要。
+测量方法与口径见 [`docs/PERF-METHOD.md`](PERF-METHOD.md)。
 
-详见 [docs/PERF-BASELINE.md](file:///G:/Work/paradox启动器/docs/PERF-BASELINE.md)。
+| 指标 | 阈值 | 门禁类型 | 典型优化手段 |
+| :--- | :--- | :--- | :--- |
+| **切页最大帧 (Max Frame)** | ≤ 500 ms（核心页目标 200 ms） | **硬门禁** | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
+| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | **硬门禁** | `ContainerContentChanging` 分相加载、项模板轻量化 |
+| **列表项实化 (GenerateItems)** | ≤ 150 ms | 只报数 | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
+| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 只报数 | 减少高频分配、避免循环内闭包与大字符串拼接 |
+
+工具输出 `PERF_RESULT=PASS|FAIL|UNKNOWN`：只有两个硬门禁决定它；`FAIL` 退出码 6，
+`UNKNOWN`（指标不足）退出码 7。详见 [docs/PERF-BASELINE.md](PERF-BASELINE.md)。

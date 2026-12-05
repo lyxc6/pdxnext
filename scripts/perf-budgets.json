@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "method": "winapp perf ETW 采集 + analysis/*.ndjson 自算 + WPA XAML Frame Analysis 交叉校验",
+  "p95": {
+    "algorithm": "nearest-rank",
+    "formula": "sorted[ceil(0.95 * n) - 1]",
+    "note": "与 winapp perf analyze 文档口径一致；旧 .scratch/perf/calc-frames.py 用线性插值，数值会有个位数毫秒差异"
+  },
+  "environment": {
+    "minWindowsBuild": 26100,
+    "baselineResolution": "3840x2160",
+    "baselineDpiScale": 1.5,
+    "note": "4K/150% 是历史基线口径；偏离时脚本打 ENV-DIFF 警告，只做同机同会话改前改后对照，不跨机比绝对值"
+  },
+  "gates": {
+    "navMaxFrameMs": {
+      "value": 500,
+      "mode": "hard",
+      "coreTarget": 200,
+      "description": "一级导航切页最大单帧；coreTarget 为核心页目标，仅作副标注不判死"
+    },
+    "scrollP95FrameMs": {
+      "value": 33.3,
+      "mode": "hard",
+      "description": "长列表滚动期间帧时间 p95（30fps）"
+    },
+    "generateItemsMaxMs": {
+      "value": 150,
+      "mode": "report",
+      "description": "单次容器实化；偶发首访尖峰已证实非持续卡顿，只报数标线不判 FAIL"
+    },
+    "gcSuspensionMaxMs": {
+      "value": 20,
+      "mode": "report",
+      "description": "单个 GC 阻塞；只报数标线不判 FAIL"
+    }
+  },
+  "baseline": {
+    "commit": "23a3058",
+    "note": "历史基线，仅作目标锚点；本机与历史基线差一个量级，见 docs/PERF-METHOD.md",
+    "scenarios": {
+      "nav-playsets": { "maxFrameMs": 853.8, "goalMs": 200, "hotspot": "PlaysetModRowTemplate 解析 + xbf 反序列化" },
+      "nav-saves": { "maxFrameMs": 802.2, "goalMs": 300, "hotspot": "RenderWalk" },
+      "nav-modlibrary": { "maxFrameMs": 454.5, "goalMs": 300, "hotspot": "列表实化与图片加载" },
+      "nav-achievements": { "maxFrameMs": 354.2, "goalMs": 200, "hotspot": "列表容器一次性实化" },
+      "scroll": { "p95FrameMs": 82.2, "generateItemsMaxMs": 403.3, "itemsStackPanelSelfMs": 1171.9, "goalP95Ms": 33.3, "goalGenerateItemsMs": 150 }
+    }
+  }
+}
