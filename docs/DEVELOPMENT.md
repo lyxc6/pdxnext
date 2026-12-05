@@ -807,7 +807,7 @@ docs/PDX-SDK/                :: PDX.SDK 的反编译参考（只读，不参与�
                                 ilspycmd -p --nested-directories -o docs/PDX-SDK/PDX.SDK sdk/pdx/PDX.SDK.dll
                                 （Contracts / Network 同理；生成后删掉各目录的 *.csproj）
 tests/
-  PdxLauncher.Checks/          :: 212 个检查类，纯 console 自检（无 xunit，因为离线）
+  PdxLauncher.Checks/          :: 213 个检查类，纯 console 自检（无 xunit，因为离线）
   fixtures/                    :: 抓下来的真实数据样本
 docs/
   HANDOFF.md                   :: 交接文档：已完成项 / 已知缺陷 / 下一步
@@ -832,7 +832,7 @@ tools/
 > 逐字节重读批处理文件，非 ASCII 字节在 cp936 等代码页下会把行边界撕开，导致偶发的
 > `'行文件:' is not recognized as an internal or external command` 之类假报错。
 
-检查工程目前有 **212 个检查类**；其余 `.cs` 文件是自检框架与替身。
+检查工程目前有 **213 个检查类**；其余 `.cs` 文件是自检框架与替身。
 
 ---
 
@@ -842,8 +842,11 @@ tools/
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 ```
 
-输出 `检查类: 212，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
+输出 `检查类: 213，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
 launcher-settings 解析、两套加载文件格式的写入/回读、播放集与 sqlite、Mod 库只读读取、
+Steamworks 接口取法（三种转发壳形态 `call [rip+disp]` / `jmp [rip+disp]` / `mov [rip+disp]; jmp rax` 的识别、
+空槽判不可调、候选版本表的顺序即语义：Apps 008 必须排在 009 前、UserStats 012 必须排在 013 前、
+判据（`accept`）拒掉的候选要继续回退且判据抛异常按不接受）、
 Mod 创建（legacy `.mod`/`descriptor.mod` 与 V3 `.metadata/metadata.json` 生成、非法输入拒绝、本地清单合并、发布记录与发布协议参数、
 工坊发布面：可见性四档映射、1 MB 与张数上限、五种 YouTube 链接解析、30 种语言码与归一化、请求 JSON 全字段往返、旧 `public` 记录回显、内嵌默认封面的 PNG 签名与落盘一致、
 描述 BBCode 解析（标题 / 列表 / 分隔线 / 链接 / 图片 / 视频缩略图 / `[noparse]` / 未知标签原样保留 / 超长截断）、标题与描述的 UTF-8 字节上限（汉字 3 字节、emoji 4 字节、128 与 8000 的边界）、绑定已有工坊条目（id 解析边界、四态发布文案判据、`workshop-mine` / `workshop-mine-detail` 结果往返、原生结果结构体 416 / 9760））

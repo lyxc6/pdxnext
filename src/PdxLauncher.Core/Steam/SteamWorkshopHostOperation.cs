@@ -61,7 +61,7 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
 
     private ShutdownFn? _shutdown;
     private RunCallbacksFn? _runCallbacks;
-    private SteamUgcFn? _steamUgc;
+    private GetHSteamUserFn? _getHSteamUser;
     private SubscribeItemFn? _subscribeItem;
     private UnsubscribeItemFn? _unsubscribeItem;
     private GetItemStateFn? _getItemState;
@@ -95,7 +95,6 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
 
     // ISteamRemoteStorage 这一组只在「查我自己发布的条目」时用到：它不依赖 UGC 版本，
     // 且旧版 / 裁剪过的 dll 可能没有，所以单独探测、单独判可用，不参与 EnsureInitialized 的硬门槛。
-    private SteamRemoteStorageFn? _steamRemoteStorage;
     private IntPtr _remoteStorage;
     private SteamRemoteStorageEnumFn? _rsEnumUserPublishedFiles;
     private SteamRemoteStorageDetailFn? _rsGetPublishedFileDetails;
@@ -1151,8 +1150,7 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
 
         _shutdown = Bind<ShutdownFn>("SteamAPI_Shutdown");
         _runCallbacks = Bind<RunCallbacksFn>("SteamAPI_RunCallbacks");
-        _steamUgc = BindUgcAccessor();
-        _steamRemoteStorage = BindRemoteStorageAccessor();
+        _getHSteamUser = Bind<GetHSteamUserFn>("SteamAPI_GetHSteamUser");
         _rsEnumUserPublishedFiles = Bind<SteamRemoteStorageEnumFn>("SteamAPI_ISteamRemoteStorage_EnumerateUserPublishedFiles");
         _rsGetPublishedFileDetails = Bind<SteamRemoteStorageDetailFn>("SteamAPI_ISteamRemoteStorage_GetPublishedFileDetails");
         _subscribeItem = Bind<SubscribeItemFn>("SteamAPI_ISteamUGC_SubscribeItem");
@@ -1217,55 +1215,39 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
         }
 
         _initialized = true;
+
+        // 工坊两族**只走版本化访问器**，不走 FindOrCreate：实测 CreamAPI loader 对
+        // STEAMUGC_INTERFACE_VERSION021 / STEAMREMOTESTORAGE_INTERFACE_VERSION016 会返回一个
+        // 非 0 的假对象（GetFileCount 恒 0、Enumerate 返回随机值），拿它干活等于把「不支持」
+        // 伪装成「读了但没数据」。访问器路径上 loader 要么根本没导出、要么转发槽是 0，
+        // 两者都被 SteamInterfaceResolver 判成「不可用」，于是干净地降级为「缺导出」。
+        _ugc = SteamInterfaceResolver.InvokeAccessor(_library, "SteamAPI_SteamUGC_v", SteamInterfaceResolver.UgcAccessorVersions);
+        _remoteStorage = SteamInterfaceResolver.InvokeAccessor(
+            _library,
+            "SteamAPI_SteamRemoteStorage_v",
+            SteamInterfaceResolver.RemoteStorageAccessorVersions);
+
+        return null;
+    }
+
+    /// <summary>
+    /// 取当前用户句柄；缺导出或调用失败时退回 1（与 Valve 原版访问器的默认值一致）。
+    /// </summary>
+    private int ReadHSteamUser()
+    {
+        if (_getHSteamUser is null)
+        {
+            return 1;
+        }
+
         try
         {
-            _ugc = _steamUgc?.Invoke() ?? IntPtr.Zero;
-
-            try
-            {
-                _remoteStorage = _steamRemoteStorage?.Invoke() ?? IntPtr.Zero;
-            }
-            catch
-            {
-                _remoteStorage = IntPtr.Zero;
-            }
+            return _getHSteamUser();
         }
         catch
         {
-            _ugc = IntPtr.Zero;
+            return 1;
         }
-
-        return null;
-    }
-
-    private SteamUgcFn? BindUgcAccessor()
-    {
-        foreach (var version in new[] { 21, 20, 18, 17, 16, 15, 14, 13, 12 })
-        {
-            var accessor = Bind<SteamUgcFn>("SteamAPI_SteamUGC_v" + version.ToString("D3", System.Globalization.CultureInfo.InvariantCulture));
-            if (accessor is not null)
-            {
-                return accessor;
-            }
-        }
-
-        return null;
-    }
-
-    private SteamRemoteStorageFn? BindRemoteStorageAccessor()
-    {
-        // 实测游戏自带的 dll 只导出 v014；仍照 UGC 的写法往上探，
-        // 免得换一款游戏（或 Steam 更新）多了新版本反而绑不上。
-        foreach (var version in new[] { 16, 15, 14, 13 })
-        {
-            var accessor = Bind<SteamRemoteStorageFn>("SteamAPI_SteamRemoteStorage_v" + version.ToString("D3", System.Globalization.CultureInfo.InvariantCulture));
-            if (accessor is not null)
-            {
-                return accessor;
-            }
-        }
-
-        return null;
     }
 
     private bool EnsurePublishBindings() =>
@@ -1644,10 +1626,20 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
     };
 
     /// <summary>取一个导出并绑定成委托；不存在返回 null。</summary>
+    /// <summary>
+    /// 取一个导出并绑定成委托；不存在、或让「转发槽为 0 的空壳」时返回 null。
+    /// <para>
+    /// 空壳判定见 <see cref="SteamInterfaceResolver.IsSafeToInvoke"/>：loader 形态的 DLL 把
+    /// ManualDispatch / RemoteStorage 之类导出编成跳槽指令，槽是 0 时一调就 0xC0000005，
+    /// 必须当成「没有」让调用方降级，而不是把宿主进程崩掉。
+    /// </para>
+    /// </summary>
     private T? Bind<T>(string exportName)
         where T : Delegate
     {
-        if (_library == IntPtr.Zero || !NativeLibrary.TryGetExport(_library, exportName, out var address) || address == IntPtr.Zero)
+        if (_library == IntPtr.Zero
+            || !SteamInterfaceResolver.TryGetExport(_library, exportName, out var address)
+            || !SteamInterfaceResolver.IsSafeToInvoke(address))
         {
             return null;
         }
@@ -1676,10 +1668,9 @@ internal sealed class SteamWorkshopHostOperation : IDisposable
     private delegate void RunCallbacksFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr SteamUgcFn();
+    private delegate int GetHSteamUserFn();
 
-    private delegate IntPtr SteamRemoteStorageFn();
-
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate ulong SteamRemoteStorageEnumFn(IntPtr remoteStorage, uint startIndex);
 
     private delegate ulong SteamRemoteStorageDetailFn(IntPtr remoteStorage, ulong publishedFileId, uint maxSecondsOld);

@@ -62,8 +62,7 @@ internal sealed class SteamAchievementsHostOperation : IDisposable
     private ShutdownFn? _shutdown;
     private RunCallbacksFn? _runCallbacks;
     private IsSteamRunningFn? _isSteamRunning;
-    private SteamUserStatsFn? _steamUserStats;
-    private SteamUserFn? _steamUser;
+    private GetHSteamUserFn? _getHSteamUser;
     private GetSteamIdFn? _getSteamId;
     private RequestUserStatsFn? _requestUserStats;
     private GetNumAchievementsFn? _getNumAchievements;
@@ -455,8 +454,7 @@ internal sealed class SteamAchievementsHostOperation : IDisposable
         _shutdown = Bind<ShutdownFn>("SteamAPI_Shutdown");
         _runCallbacks = Bind<RunCallbacksFn>("SteamAPI_RunCallbacks");
         _isSteamRunning = Bind<IsSteamRunningFn>("SteamAPI_IsSteamRunning");
-        _steamUserStats = BindAccessor<SteamUserStatsFn>("SteamUserStats", 13, 12, 11);
-        _steamUser = BindAccessor<SteamUserFn>("SteamUser", 23, 21, 20);
+        _getHSteamUser = Bind<GetHSteamUserFn>("SteamAPI_GetHSteamUser");
         _getSteamId = Bind<GetSteamIdFn>("SteamAPI_ISteamUser_GetSteamID");
         _requestUserStats = Bind<RequestUserStatsFn>("SteamAPI_ISteamUserStats_RequestUserStats");
         _getNumAchievements = Bind<GetNumAchievementsFn>("SteamAPI_ISteamUserStats_GetNumAchievements");
@@ -512,25 +510,80 @@ internal sealed class SteamAchievementsHostOperation : IDisposable
         }
 
         _initialized = true;
-        try
+
+        // UserStats 要在拿到指针后当场验一下「读到的成就数像不像真的」：旧版 DLL 认
+        // STEAMUSERSTATS_INTERFACE_VERSION013，却返回一个错位对象 —— 不崩，但 GetNumAchievements
+        // 读出几亿的垃圾值。那种指针不采信，让候选表继续回退到 012。
+        _userStats = SteamInterfaceResolver.FindInterface(
+            _library,
+            ReadHSteamUser(),
+            SteamInterfaceResolver.UserStatsVersions,
+            AcceptUserStats);
+
+        if (_userStats == IntPtr.Zero)
         {
-            _userStats = _steamUserStats?.Invoke() ?? IntPtr.Zero;
-        }
-        catch
-        {
-            _userStats = IntPtr.Zero;
+            // 一个候选都没验过（全是 0 或读不出）：可能是这款游戏真的没有成就。
+            // 再放一遍不带判据的取法，让 ReadAchievements 的 count == 0 分支说「没有成就」，
+            // 而不是报「缺导出」——后者是「DLL 不支持」的意思，会误导排查方向。
+            _userStats = SteamInterfaceResolver.FindInterface(
+                _library,
+                ReadHSteamUser(),
+                SteamInterfaceResolver.UserStatsVersions);
         }
 
-        try
-        {
-            _user = _steamUser?.Invoke() ?? IntPtr.Zero;
-        }
-        catch
-        {
-            _user = IntPtr.Zero;
-        }
+        _user = SteamInterfaceResolver.FindInterface(_library, ReadHSteamUser(), SteamInterfaceResolver.UserVersions);
 
         return null;
+    }
+
+    /// <summary>
+    /// UserStats 指针可用性判据：用 <c>GetNumAchievements</c> 实测一次，读数必须既「读得出来」
+    /// 又「像真的」——落在 <c>(0, MaxAchievements]</c> 区间内。
+    /// <para>
+    /// 0 <b>不能</b>算可用：实测 SDK 版对旧版本串会返回一个「能调但恒 0」的对象，
+    /// 而 V3 的 loader / 原版对 013 会返回几亿的垃圾值。两种都是「版本串认了、对象错位」，
+    /// 必须继续往下一个候选退。真·零成就的游戏在正确的版本上走的是 <c>ReadAchievements</c>
+    /// 里 <c>count == 0</c> 的 <c>NoAchievements</c> 分支（那时指针已经通过了这条判据），
+    /// 所以这里拒掉 0 不会误伤那种情况。
+    /// </para>
+    /// </summary>
+    /// <param name="userStats">候选接口指针。</param>
+    private bool AcceptUserStats(IntPtr userStats)
+    {
+        if (userStats == IntPtr.Zero || _getNumAchievements is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var count = _getNumAchievements(userStats);
+            return count > 0 && count <= MaxAchievements;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 取当前用户句柄；缺导出或调用失败时退回 1（与 Valve 原版访问器的默认值一致）。
+    /// </summary>
+    private int ReadHSteamUser()
+    {
+        if (_getHSteamUser is null)
+        {
+            return 1;
+        }
+
+        try
+        {
+            return _getHSteamUser();
+        }
+        catch
+        {
+            return 1;
+        }
     }
 
     private bool EnsureAchievementBindings() =>
@@ -690,29 +743,20 @@ internal sealed class SteamAchievementsHostOperation : IDisposable
         }
     }
 
-    /// <summary>按版本从高到低找 <c>SteamAPI_SteamXxx_vNNN</c> 访问器。</summary>
-    private T? BindAccessor<T>(string family, params int[] versions)
-        where T : Delegate
-    {
-        foreach (var version in versions)
-        {
-            var accessor = Bind<T>("SteamAPI_" + family + "_v" + version.ToString("D3", CultureInfo.InvariantCulture));
-            if (accessor is not null)
-            {
-                return accessor;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>取一个导出并绑定成委托；不存在返回 null。</summary>
+    /// <summary>
+    /// 取一个导出并绑定成委托；不存在、或让「转发槽为 0 的空壳」时返回 null。
+    /// <para>
+    /// 空壳判定见 <see cref="SteamInterfaceResolver.IsSafeToInvoke"/>：loader 形态的 DLL 会把
+    /// ManualDispatch 之类导出编成 <c>jmp qword ptr [槽]</c>，槽是 0 时一调就 0xC0000005。
+    /// 那种导出必须当成「没有」，让调用方走降级路径，而不是把宿主进程崩掉。
+    /// </para>
+    /// </summary>
     private T? Bind<T>(string exportName)
         where T : Delegate
     {
         if (_library == IntPtr.Zero
-            || !NativeLibrary.TryGetExport(_library, exportName, out var address)
-            || address == IntPtr.Zero)
+            || !SteamInterfaceResolver.TryGetExport(_library, exportName, out var address)
+            || !SteamInterfaceResolver.IsSafeToInvoke(address))
         {
             return null;
         }
@@ -745,10 +789,7 @@ internal sealed class SteamAchievementsHostOperation : IDisposable
     private delegate bool IsSteamRunningFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr SteamUserStatsFn();
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr SteamUserFn();
+    private delegate int GetHSteamUserFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate ulong GetSteamIdFn(IntPtr user);
