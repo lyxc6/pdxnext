@@ -1118,11 +1118,15 @@ pwsh -File scripts/measure-interaction.ps1 -Scenario All
 
 ### 帧预算（Frame Budget）裁决指标
 
-| 指标 | 目标预算 | 警告线 | 严重失败线 | 典型优化手段 |
-| :--- | :--- | :--- | :--- | :--- |
-| **切页最大帧 (Max Frame)** | ≤ 200 ms | 200~500 ms | > 500 ms | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
-| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | 33.3~50 ms | > 50 ms | `ContainerContentChanging` 分相加载、项模板轻量化 |
-| **列表项实化 (GenerateItems)** | ≤ 100 ms | 100~150 ms | > 150 ms | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
-| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 20~50 ms | > 50 ms | 减少高频分配、避免循环内闭包与大字符串拼接 |
+阈值的唯一来源是 [`scripts/perf-budgets.json`](../scripts/perf-budgets.json)；下表只是人读摘要。
+测量方法与口径见 [`docs/PERF-METHOD.md`](PERF-METHOD.md)。
 
-详见 [docs/PERF-BASELINE.md](file:///G:/Work/paradox启动器/docs/PERF-BASELINE.md)。
+| 指标 | 阈值 | 门禁类型 | 典型优化手段 |
+| :--- | :--- | :--- | :--- |
+| **切页最大帧 (Max Frame)** | ≤ 500 ms（核心页目标 200 ms） | **硬门禁** | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
+| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | **硬门禁** | `ContainerContentChanging` 分相加载、项模板轻量化 |
+| **列表项实化 (GenerateItems)** | ≤ 150 ms | 只报数 | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
+| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 只报数 | 减少高频分配、避免循环内闭包与大字符串拼接 |
+
+工具输出 `PERF_RESULT=PASS|FAIL|UNKNOWN`：只有两个硬门禁决定它；`FAIL` 退出码 6，
+`UNKNOWN`（指标不足）退出码 7。详见 [docs/PERF-BASELINE.md](PERF-BASELINE.md)。
