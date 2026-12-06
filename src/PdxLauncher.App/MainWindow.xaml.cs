@@ -1629,8 +1629,8 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 刷新整窗遮罩显隐：有背景图且「页面背景遮罩」开关打开（或高对比度）才显示。
-    /// 开关关闭时背景图原样露出，标题栏顶部渐隐带随父 Grid 一并隐藏。
+    /// 刷新整窗遮罩显隐：有背景图且「背景遮罩」开关打开（或高对比度）才显示。
+    /// 开关关闭时背景图原样露出，标题栏顶部渐隐带随父 Grid 一并隐藏；内容页灰纱不受影响。
     /// </summary>
     private void UpdateShellScrimVisibility()
     {
@@ -1681,12 +1681,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>设置页改了内容页背景遮罩：派发到 UI 线程后更新全局画笔与整窗遮罩显隐。</summary>
+    /// <summary>设置页改了「背景遮罩」开关：派发到 UI 线程后只更新整窗渐变压暗显隐。</summary>
     private void OnPageVeilChanged(object? sender, EventArgs e)
     {
         if (!DispatcherQueue.TryEnqueue(() =>
             {
-                PageVeilTheme.Apply(RootGrid.ActualTheme);
                 UpdateShellScrimVisibility();
             }))
         {

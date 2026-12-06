@@ -1280,6 +1280,15 @@ public sealed partial class WorkshopDetailViewModel : LocalizedObservableObject
             CreatedText = item is { } steamItem && steamItem.CreatedUtc > DateTimeOffset.UnixEpoch
                 ? T(Keys.WorkshopDetailCreated, WorkshopText.FormatDate(steamItem.CreatedUtc))
                 : string.Empty;
+
+            // 从 Mod 库进来、这条 mod 又从未在工坊列表出现过时，列表没给 coverUrl，
+            // 页头封面会一直空着；详情接口本来就带 preview_url，这里回填并补下载。
+            if (string.IsNullOrWhiteSpace(CoverPath) && !string.IsNullOrWhiteSpace(detail.PreviewUrl))
+            {
+                CoverPath = await _images
+                    .EnsureCoverAsync(row.Source, row.Id, detail.PreviewUrl, cancellationToken)
+                    .ConfigureAwait(true);
+            }
         }
 
         CommentsStatusText = string.Empty;

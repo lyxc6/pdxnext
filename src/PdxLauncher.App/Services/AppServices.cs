@@ -39,6 +39,12 @@ public static class AppServices
     public static IPlaySetRepository PlaySets { get; private set; } = null!;
 
     /// <summary>
+    /// 未经过读边界重定位的原始仓储（官方 sqlite / 自建 sqlite）。路径对账必须从它读：
+    /// <see cref="PlaySets"/> 的读边界会把旧盘路径换成新路径，对账器就看不到变化。
+    /// </summary>
+    public static Func<GameInstallation, IPlaySetRepository> RawPlaySets { get; private set; } = null!;
+
+    /// <summary>
     /// 播放集分享（官方「分享 / 导入」JSON）。播放集页与导入结果对话框共用同一个实例。
     /// 在 <see cref="Initialize"/> 里由 <see cref="PlaySets"/> + 文件系统装配，不单独加入参数列表。
     /// </summary>
@@ -54,6 +60,25 @@ public static class AppServices
 
     /// <summary>mod 路径重定位器（读边界 / 写盘前统一重定位用），与 <see cref="LibrarySnapshot"/> 共用同一快照。</summary>
     public static ModPathRelocator PathRelocator { get; private set; } = null!;
+
+    /// <summary>
+    /// 本地缩略图解析器：Mod 库 / 播放集 / 创意工坊列表共用同一套「目录里找 thumbnail.png」的规则。
+    /// 工坊列表用它给「已安装的 mod」首帧出图，不必等网络下载。
+    /// </summary>
+    public static ModThumbnailResolver ThumbnailResolver { get; private set; } = null!;
+
+    /// <summary>
+    /// 创意工坊封面的后台补齐队列：翻页被取消的下载由它按低速率补完。
+    /// 与列表页 / 详情页共用同一份 <see cref="WorkshopInfoCache"/> 记账。
+    /// </summary>
+    public static WorkshopCoverBackfillService CoverBackfill { get; private set; } = null!;
+
+    /// <summary>
+    /// 工坊封面/截图的落地器（单飞合并 + 记账 + 配额 + 96/256 变体）。
+    /// 列表页、详情页、后台补齐**共用这一个实例**：各建一份会让同一张图被重复下载
+    /// （实测列表与补齐并发抢同一 URL，落了两份字节）。
+    /// </summary>
+    public static WorkshopImageCache WorkshopCovers { get; private set; } = null!;
 
     /// <summary>播放集保存闸门：Mods 自动保存 / DLC 保存 / 激活集加载文件补写共用一把锁，串行化整份写库。</summary>
     public static PlaySetSaveGate PlaySetSaveGate { get; } = new();
@@ -218,6 +243,11 @@ public static class AppServices
     {
         ArgumentNullException.ThrowIfNull(game);
 
+        // 搬迁止血：启动前把库里的陈旧路径对齐到磁盘真路径，再把加载文件纠正过来。
+        // 官方启动器可能在我们不参与时按它自己的旧库写坏 content_load.json；这里是全部
+        // 启动入口（主页 / 游戏库卡片 / Mod 编辑器调试）的唯一咽喉。失败只记日志，不阻断启动。
+        await AlignPathsBeforeLaunchAsync(game, cancellationToken).ConfigureAwait(false);
+
         LaunchAuth? auth = null;
         if (KnownGames.IsKnown(game.GameId))
         {
@@ -250,6 +280,58 @@ public static class AppServices
         }
 
         return AppResult<LaunchRequest>.Ok(new LaunchRequest(customPath, customArgs, continueLastSave, auth));
+    }
+
+    /// <summary>
+    /// 启动前的路径对账 + 加载文件对齐。任何一步失败只记 Warn：启动本身必须优先。
+    /// </summary>
+    private static async Task AlignPathsBeforeLaunchAsync(
+        GameInstallation game,
+        CancellationToken cancellationToken)
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var reconciler = new PdxLauncher.Core.Playsets.ModPathReconciler(
+                FileSystem, Logger, PlaySets, PathRelocator, RawPlaySets);
+
+            // 1) 库里的旧盘路径落库（只动激活播放集涉及的 mod，快路径）。
+            var fixedRows = await reconciler
+                .RunAsync(game, PdxLauncher.Core.Playsets.PathReconcileScope.ActivePlaySet, cancellationToken)
+                .ConfigureAwait(false);
+
+            // 2) 设置里的「其它可执行文件」绝对路径：游戏搬盘后按文件名找回或回落标准 exe。
+            if (PdxLauncher.Core.Playsets.ModPathReconciler.ReconcilePreferredExe(
+                    game, Settings.PreferredLaunchExePaths, FileSystem.FileExists))
+            {
+                SaveSettings();
+                Logger.Info("启动前已修正「其它可执行文件」路径（gameId=" + game.GameId + "）");
+            }
+
+            // 3) 加载文件与重算内容对齐（有差异才写）。
+            var aligned = game.WritesLoadFile
+                ? await ActivePlaySetLoadFileWriter
+                    .EnsureAlignedAsync(game, cancellationToken)
+                    .ConfigureAwait(false)
+                : AppResult<int>.Ok(0);
+
+            Logger.Info("启动前路径对齐完成（gameId=" + game.GameId + "，写回 " + fixedRows
+                + " 行，加载文件差异 " + (aligned.IsSuccess ? aligned.Value : -1)
+                + " 处，耗时 " + started.ElapsedMilliseconds + " ms）");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("启动前路径对齐失败，继续启动（gameId=" + game.GameId + "）：" + ex.Message);
+        }
     }
 
     /// <summary>当前选中的游戏；由游戏库页/外壳页设置，其它页面只读。</summary>
@@ -307,6 +389,24 @@ public static class AppServices
     /// <summary>通知订阅方：Mod 编辑菜单入口显隐变了，需要重算导航项可见性。</summary>
     public static void NotifyModEditorNavVisibilityChanged() =>
         ModEditorNavVisibilityChanged?.Invoke(null, EventArgs.Empty);
+
+    /// <summary>MCP 写命令改了设置（参数为设置键）。订阅方自己 marshal 到 UI 线程。</summary>
+    public static event EventHandler<string>? McpSettingsChanged;
+
+    /// <summary>MCP 写命令改了某款游戏的播放集（参数为 gameId）。</summary>
+    public static event EventHandler<string>? McpPlaySetsChanged;
+
+    /// <summary>MCP 写命令改了存档备份（参数为 gameId）。</summary>
+    public static event EventHandler<string>? McpSaveBackupsChanged;
+
+    /// <summary>MCP 改了设置项。</summary>
+    public static void NotifyMcpSettingsChanged(string key) => McpSettingsChanged?.Invoke(null, key);
+
+    /// <summary>MCP 改了播放集。</summary>
+    public static void NotifyMcpPlaySetsChanged(string gameId) => McpPlaySetsChanged?.Invoke(null, gameId);
+
+    /// <summary>MCP 改了存档备份。</summary>
+    public static void NotifyMcpSaveBackupsChanged(string gameId) => McpSaveBackupsChanged?.Invoke(null, gameId);
 
     /// <summary>冷启动阶段已发现的所有游戏。</summary>
     public static IReadOnlyList<GameInstallation> Games { get; private set; } = Array.Empty<GameInstallation>();
@@ -385,7 +485,9 @@ public static class AppServices
         NetworkLink? networkLink = null,
         LocalTranslationRuntime? localTranslation = null,
         LibrarySnapshot? librarySnapshot = null,
-        ModPathRelocator? pathRelocator = null)
+        ModPathRelocator? pathRelocator = null,
+        Func<GameInstallation, IPlaySetRepository>? rawPlaySets = null,
+        ModThumbnailResolver? thumbnailResolver = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(logger);
@@ -434,8 +536,11 @@ public static class AppServices
         LibrarySnapshot = librarySnapshot
             ?? new LibrarySnapshot(() => new SteamLibraryLocator(fileSystem, logger).FindLibraries());
         PathRelocator = pathRelocator ?? new ModPathRelocator(fileSystem, logger, () => LibrarySnapshot);
+        ThumbnailResolver = thumbnailResolver
+            ?? ModThumbnailResolver.WithSnapshot(fileSystem, logger, LibrarySnapshot, modThumbnails.Cache);
 
         PlaySets = playSets;
+        RawPlaySets = rawPlaySets ?? (_ => playSets);
         PlaySetShare = new PlaySetShareService(playSets, fileSystem, logger);
         Mods = mods;
         WorkshopToLocal = workshopToLocal;
@@ -477,7 +582,24 @@ public static class AppServices
             logger,
             clock,
             WorkshopCacheRoot,
-            onFileDeleted: workshopInfo.InvalidateCoverFile);
+            onFileDeleted: workshopInfo.InvalidateCoverFile,
+
+            // 仍被记账引用的封面一律不删：先前删掉刚补齐的图、连带清空 DB 记账，
+            // 下次进页面又要重下 —— 后台补齐等于白做。只有孤儿文件才参与清理。
+            protectedFiles: workshopInfo.ListCoverFiles);
+
+        // 后台补齐与列表/详情共用同一个封面落地器（单飞、记账、配额回调、变体生成都在里面）。
+        WorkshopCovers = new WorkshopImageCache(
+            fileSystem,
+            assets,
+            workshopInfo,
+            Covers,
+            path => ThumbnailVariants.GenerateInBackground(fileSystem, logger, path, CancellationToken.None));
+        CoverBackfill = new WorkshopCoverBackfillService(
+            workshopInfo,
+            WorkshopCovers,
+            logger,
+            clock);
         HttpThrottle = httpThrottle;
         Translation = translation;
         LocalTranslation = localTranslation;
@@ -619,6 +741,29 @@ public static class AppServices
 
     /// <summary>登记一次延迟写（设置页连续改动时合并成一次落盘），失败只能在延迟到期后记日志。</summary>
     public static void SaveSettingsDeferred() => SettingsStore.SaveDeferred(Settings);
+
+    /// <summary>
+    /// 让共享 Steam 库快照与所有依赖它的扫描缓存一起失效：搬迁 / 新挂载库后下一次读取
+    /// 会重新探测库根并重扫 mod / DLC / 缩略图。只失效，不重新扫描，调用方下次读时自然重建。
+    /// </summary>
+    public static void InvalidateLibrarySnapshotAndCaches()
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        LibrarySnapshot.Invalidate();
+        if (Mods is IScanCacheInvalidator mods)
+        {
+            mods.ClearCache();
+        }
+        if (Dlcs is IScanCacheInvalidator dlcs)
+        {
+            dlcs.ClearCache();
+        }
+        WorkshopStates.Clear();
+    }
 
     /// <summary>把尚未执行的延迟写立刻落盘；关闭窗口 / 退出前必须调用，否则最后一次改动会丢。</summary>
     public static AppResult<bool> FlushSettings() => SettingsStore.Flush();

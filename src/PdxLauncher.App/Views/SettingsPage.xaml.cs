@@ -114,6 +114,8 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
 
             AppServices.CurrentGameChanged -= OnCurrentGameChanged;
             AppServices.CurrentGameChanged += OnCurrentGameChanged;
+            AppServices.McpSettingsChanged -= OnMcpSettingsChanged;
+            AppServices.McpSettingsChanged += OnMcpSettingsChanged;
 
             AlwaysOnTopService.Changed -= OnAlwaysOnTopChanged;
             AlwaysOnTopService.Changed += OnAlwaysOnTopChanged;
@@ -190,6 +192,7 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
     {
         _globalBusyBinding.Dispose();
         AppServices.CurrentGameChanged -= OnCurrentGameChanged;
+        AppServices.McpSettingsChanged -= OnMcpSettingsChanged;
         AlwaysOnTopService.Changed -= OnAlwaysOnTopChanged;
         AppServices.ModEditorPaneVisibilityChanged -= OnModEditorPaneVisibilityChanged;
         AppServices.LocalModelDownloads?.Changed -= OnLocalModelDownloadChanged;
@@ -221,6 +224,14 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
         if (!DispatcherQueue.TryEnqueue(() => HandleCurrentGameChanged(game)))
         {
             AppServices.Logger.Warn("SettingsPage 无法派发游戏切换事件");
+        }
+    }
+
+    private void OnMcpSettingsChanged(object? sender, string key)
+    {
+        if (!DispatcherQueue.TryEnqueue(() => _viewModel.RefreshAfterMcpSettingChange(key)))
+        {
+            AppServices.Logger.Warn("SettingsPage 无法派发 MCP 设置变更事件");
         }
     }
 
@@ -310,9 +321,8 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
                 AppServices.DataRoot,
                 _viewModel.McpEnabled,
                 readOnlyHint: false);
-        _viewModel.RefreshMcpAccessKeys();
-        _viewModel.RefreshMcpChangePlans();
-        mcpDocsContent.SetSelectedKey(mcpDocsContent.SelectedKey, _viewModel.McpAccessKeys);
+            _viewModel.RefreshMcpAccessKeys();
+            mcpDocsContent.SetSelectedKey(mcpDocsContent.SelectedKey, _viewModel.McpAccessKeys);
         }
         catch (Exception ex)
         {
@@ -336,61 +346,33 @@ public sealed partial class SettingsPage : Page, INotifyPropertyChanged
         _viewModel.RefreshMcpCalls();
 
     /// <summary>三个筛选项任一变化都重新查询；页码回到第一页。</summary>
-    private void OnMcpFilterChanged(object sender, SelectionChangedEventArgs e)
+    private void OnMcpFilterChanged(object sender, PdxDropDownSelectionChangedEventArgs e)
     {
         if (!_isMcpFilterReady)
         {
             return;
         }
 
+        // 值只从 VM 的选中项读：下拉与 VM 双向绑定，两处各读一次会出现「控件已变、VM 还没写回」的错位。
         _viewModel.McpCallPage = 0;
-        _viewModel.RefreshMcpCalls(
-            SelectedFilterValue(McpFilterToolBox),
+        _viewModel.ApplyMcpCallFilter(
+            _viewModel.McpSelectedToolFilter?.Value,
             SelectedOutcome(),
-            SelectedFilterValue(McpFilterKeyBox));
+            _viewModel.McpSelectedKeyFilter?.Value);
     }
 
-    /// <summary>首次进分节时 ComboBox 会先发一次 SelectionChanged；避免无谓查询。</summary>
+    /// <summary>进分节时下拉会因选项列表重建先发一次 SelectionChanged；避免无谓查询。</summary>
     private bool _isMcpFilterReady;
 
-    private static string? SelectedFilterValue(ComboBox box) =>
-        box?.SelectedItem is McpFilterOption option ? option.Value : null;
-
     private McpCallOutcome? SelectedOutcome() =>
-        SelectedFilterValue(McpFilterOutcomeBox) is { } text && Enum.TryParse<McpCallOutcome>(text, out var outcome)
-            ? outcome
-            : null;
+        _viewModel.McpSelectedOutcomeFilter?.Value is { } text
+            && Enum.TryParse<McpCallOutcome>(text, out var outcome)
+                ? outcome
+                : null;
 
     private async void OnRunMcpProbeClick(object sender, RoutedEventArgs e)
     {
         await _viewModel.RunMcpProbeAsync(mcpDocsContent.SelectedKey?.RawToken);
-    }
-
-    private void OnRefreshMcpPlansClick(object sender, RoutedEventArgs e) =>
-        _viewModel.RefreshMcpChangePlans();
-
-    private async void OnApproveMcpPlanClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string planId })
-        {
-            try
-            {
-                await _viewModel.ApproveMcpChangePlanAsync(planId);
-            }
-            catch (Exception ex)
-            {
-                AppServices.Logger.Error("执行 MCP 变更计划失败", ex);
-                _viewModel.RefreshMcpChangePlans();
-            }
-        }
-    }
-
-    private void OnRejectMcpPlanClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string planId })
-        {
-            _viewModel.RejectMcpChangePlan(planId);
-        }
     }
 
     public bool HasNoMcpAccessKeys => _viewModel.McpAccessKeys.Count == 0;

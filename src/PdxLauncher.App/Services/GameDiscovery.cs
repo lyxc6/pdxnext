@@ -35,6 +35,13 @@ public static class GameDiscovery
                 return AppServices.Games;
             }
 
+            // 强制刷新（游戏库页右上角「刷新」）：游戏本身每次都重新探测，但 Steam 库快照
+            // 与 mod / DLC 扫描缓存是共享的，必须一起失效，否则搬盘 / 新挂载库在本进程内看不见。
+            if (force)
+            {
+                AppServices.InvalidateLibrarySnapshotAndCaches();
+            }
+
             // 刷新失败或被取消时不清 _completed：缓存里的旧列表仍然有效，下次 EnsureAsync 直接用它。
             // 游戏发现是同步文件 IO（扫 9 个安装约 200 ms+），必须离开 UI 线程；
             // 否则冷启动首帧会被它按住。
@@ -56,6 +63,10 @@ public static class GameDiscovery
 
             // 再放一个 detached 的联网刷新：下载完成后按游戏逐个替换并广播，不阻塞任何页面。
             ThemeUpdateService.StartBackgroundRefresh();
+
+            // 再放一个 detached 的后台路径对账：把搬盘后磁盘上找回的真路径写回库，
+            // 这样官方启动器下次从库里写加载文件也不会再把游戏指回旧盘。
+            _ = PathReconciliationService.RunInBackgroundAsync(AppServices.CurrentGame, cancellationToken);
             return AppServices.Games;
         }
         catch (OperationCanceledException)

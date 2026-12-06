@@ -34,6 +34,13 @@ public static class OnlineHosts
     public const string SteamUserContentHost = "images.steamusercontent.com";
 
     /// <summary>
+    /// Steam 用户内容的老 CDN（Akamai 时代）。工坊详情页的画廊原图与部分正文配图仍指向这里，
+    /// 实测真机日志里 30 条「素材域名不在白名单内」全部是它 —— 不放行会让详情页图片墙成片空白。
+    /// 与 <see cref="SteamUserContentHost"/> 是同一批 ugc 图片，只是主机不同；只放行这一个精确主机。
+    /// </summary>
+    public const string SteamLegacyUserContentHost = "steamuserimages-a.akamaihd.net";
+
+    /// <summary>
     /// Imgur 图床：Steam 创意工坊的简介配图大量放在这里（作者手写 BBCode 的 <c>[img]</c>），
     /// 不通融就只剩占位图标。只放行这两个精确主机，不做子域通配。
     /// </summary>
@@ -180,6 +187,7 @@ public static class OnlineHosts
         || string.Equals(host, SteamCloudflareCdnHost, StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, BrazeImagesHost, StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, SteamUserContentHost, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, SteamLegacyUserContentHost, StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, ImgurHost, StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, ImgurImagesHost, StringComparison.OrdinalIgnoreCase)
         || string.Equals(host, ModsContentHost, StringComparison.OrdinalIgnoreCase)

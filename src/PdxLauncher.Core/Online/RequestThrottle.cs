@@ -160,6 +160,14 @@ public sealed class RequestThrottle
                 CooldownWhenNoHeader: TimeSpan.FromMinutes(5),
                 MaxCooldown: TimeSpan.FromMinutes(30)),
 
+            // 老图片 CDN（Akamai 时代）：工坊详情画廊原图仍在用，与上面那台是同一批 ugc 图片，
+            // 政策保持一致；不放行会让详情图片墙整片空白（真机日志 30 条拒绝全部来自这里）。
+            ["steamuserimages-a.akamaihd.net"] = new(
+                MaxConcurrent: 4,
+                MinInterval: TimeSpan.FromMilliseconds(100),
+                CooldownWhenNoHeader: TimeSpan.FromMinutes(5),
+                MaxCooldown: TimeSpan.FromMinutes(30)),
+
             ["api.steampowered.com"] = new(
                 MaxConcurrent: 2,
                 MinInterval: TimeSpan.FromMilliseconds(250),

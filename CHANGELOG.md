@@ -3,6 +3,29 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号遵循
 [docs/VERSIONING.md](docs/VERSIONING.md)。
 
+## [1.4.10] - 2026-12-06
+
+### Added
+
+- MCP 直接读写：新增 `get_play_set_detail`、`get_save_backups`、`get_workshop_subscription` 三个读工具与 `set_setting`、七个播放集 / Mod / DLC 写工具、两个工坊订阅工具、三个存档备份工具。写工具经命名管道交给运行中的启动器执行（未启动时返回 `APP_NOT_RUNNING`），复用既有保存闸门与加载文件重写，不再由 MCP 进程直接落盘。设置里的凭据、代理地址与 MCP 自身权限开关既不可读也不可写。
+- 创意工坊封面后台补齐：新增后台补齐队列，按「当前游戏 → 最近看过 → 历史条目」涓流补齐缺失封面（单条失败 6 小时退避、连续 3 次失败整轮暂停 10 分钟）；列表缺图时优先用本地 `thumbnail.png` 零网络首帧；磁盘配额 100/90 MB 提到 200/180 MB，仍被记账引用的封面不再被删。
+- 性能测量工具链：阈值收敛到 `scripts/perf-budgets.json`，新增 `scripts/perf-report.ps1`（按 marker 窗口从 `analysis/*.ndjson` 自算 Frame / GenerateItems / GC 指标，p95 用 nearest-rank）与 `scripts/perf-wpa-crosscheck.ps1`（缺 `perf_xaml.dll` 时明确 SKIP）；新增 `docs/PERF-METHOD.md` 说明测量口径、p95 与 marker 规则、已知限制。
+- 搬迁后的路径自愈：启动前对账库里的 mod 路径并纠正加载文件（`ActivePlaySetLoadFileWriter.EnsureAlignedAsync` 只在真有差异时原子重写），后台在冷启动 / 游戏库页 / Mod 库页刷新时批量写回；共享 Steam 库快照可失效，堵住两条绕过重定位的写入口，投射回官方库前先按磁盘重定位。
+
+### Changed
+
+- 「背景遮罩」开关语义收窄：内容页恒用旧版灰纱保证亮色背景图上的正文可读，主页保持透明；开关只控制整窗渐变压暗（`ShellScrim`）与标题栏顶部渐隐带，默认关闭，高对比度始终保留黑纱。
+- MCP 移除变更计划审批流程，能力改为读写分离；旧版密钥里的「提议变更」降为对应读能力，不会被静默提权成写能力。
+
+### Fixed
+
+- 修复路径对账把「路径本来就有效」误报成「找不到有效内容」：`ModPathReconciler` 只看重定位结果是否返回路径，把「无需改动」当成「找回失败」，导致 Victoria 3 全库 71 条 mod 每次启动都刷一条丢失警告（激活播放集 24 条同样误报）。现在把「有效但无变化」与「真的缺失」分开。
+- 修复 Steam 授权探测在 CreamAPI 形态的 `steam_api64.dll` 上必然崩溃（`0xC0000005`）：loader 把 `SteamAPI_SteamUser_v021` / `SteamAPI_SteamApps_v008` 等扁平访问器编成转发槽为 0 的空壳，调用即访问冲突。新增 `SteamInterfaceResolver` 在调用前读导出机器码判定空壳并改走 `SteamInternal_FindOrCreateUserInterface`；SteamID 与 DLC 表改为分别尽力而为，DLC 授权判定不再被次要字段拖垮。V3 恢复正常读出 507 条 DLC；成就与工坊动词在 loader 上改为干净降级而非崩溃。
+- 修复 MCP「最近调用」筛选框不显示、筛选不生效，工具名改为中英双语本地化。
+- 修复 MCP 写命令管道的连接超时、流释放与副作用取值。
+- 修复封面落地器重复下载与缩略图变体（96 / 256 两档）首次不生成的问题，统一为单一落地器。
+- 修复从 Mod 库进入工坊详情页时页头空图：`PreviewUrl` 用封面回填。
+
 ## [1.4.9] - 2026-12-03
 
 ### Added

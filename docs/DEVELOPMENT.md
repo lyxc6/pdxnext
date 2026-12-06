@@ -520,7 +520,7 @@ VS Code、ZCode 六种客户端。程序路径取 `AppContext.BaseDirectory`，�
 - `src/PdxLauncher.Mcp/`：独立 stdio 控制台宿主，手写按行 JSON-RPC 2.0；不启动 WinUI、不加载 Steam。
   stdout 只允许协议消息，日志写 `<data>\logs\pdxnext-mcp.log` 或 stderr。
 - `src/PdxLauncher.Core/Mcp/`：工具与能力目录、客户端目录、运行时授权、访问密钥、调用历史、页面快照、
-  变更计划、草稿存储和播放集仓储路由。App 与 MCP 共用这些业务模型。
+  写命令协议 / 命名管道客户端、设置值双向归一化、草稿存储和播放集仓储路由。App 与 MCP 共用这些模型。
 - `McpClientConfigGenerator`：所有客户端默认不写原始 token；密钥参数统一为
   `${PDXNEXT_MCP_ACCESS_KEY}`，环境变量值为 `<paste-pdxnext-access-key>`，由用户单独复制密钥替换。
   Codex 输出 `[mcp_servers.pdxnext]` TOML；ZCode 输出 `mcp.servers.pdxnext`，用户文件是
@@ -530,10 +530,16 @@ VS Code、ZCode 六种客户端。程序路径取 `AppContext.BaseDirectory`，�
   旧 `--draft-write` 参数仍可解析但不再作为权限来源。
 - `McpRuntimeAuthorization` 在每次 `tools/list` / `tools/call` 前重新读取 `AppSettings.McpEnabled`
   和密钥记录。总开关、密钥启用状态、过期时间、能力修改都热更新；轮换密钥会更换 token，客户端需重新粘贴。
-- 有效密钥至少有一项能力，空能力密钥在创建和更新时都被拒绝。能力到工具按域映射，播放集计划不能
-  代替设置计划；`mcp_describe_capabilities` 对所有已认证连接开放，用于发现当前支持的作用域和写入模式。
-- MCP 只能写上传草稿或创建 `awaiting_ui_approval` 计划；实际业务写入由 App 在用户批准后执行。
-  MCP 没有发布工具，也没有直接应用计划的工具。
+- 有效密钥至少有一项能力，空能力密钥在创建和更新时都被拒绝。能力读写分离（9 项）：`games.read` /
+  `upload.read` / `upload.write` / `playsets.read` / `playsets.write` / `settings.read` / `settings.write` /
+  `workshop.write` / `saves.write`。旧 `*.plan` / `*.write.safe` 密钥归一成对应读能力，不静默提权；
+  `mcp_describe_capabilities` 对所有已认证连接开放。
+- **写命令经管道交给运行中的 App**：MCP 进程不直接写设置 / 播放集（会被 App 内存里整份
+  `AppSettings` 覆盖、不会重写游戏加载文件、还会与 Mods 页自动保存互相踩）。`McpCommandPipe` 按
+  `PdxInstanceScope.CommandPipeNameFor(baseDirectory)` 连接同一安装目录里的 App；App 侧
+  `McpCommandServer` 在 UI 线程执行，复用播放集保存闸门、加载文件写入与页面重载事件。
+  App 会用密钥原始 token 二次认证并按能力复核；未启动时返回 `APP_NOT_RUNNING`。
+- 不再有变更计划 / 人工批准流程；旧客户端调用 `create_change_plan` 会得到明确的停用说明。
 
 完整安装步骤、六客户端配置、最小 smoke 和排错表见 [MCP.md](MCP.md)。
 
@@ -783,7 +789,7 @@ src/
     Parsing/                   :: Clausewitz 与 Valve KeyValues 解析器
     Patch/                     :: 补丁素材（内嵌 loader + cream_api.ini）、目标目录判定、打补丁 / 还原
     ModStudio/                 :: Mod 创建：描述符规则/读取/编辑、legacy 与 V3 metadata 生成、本地清单、发布记录、内嵌默认封面（Assets/）
-    Mcp/                       :: MCP 工具/能力/客户端目录、密钥与运行时授权、调用历史、页面快照、变更计划、草稿与播放集路由
+    Mcp/                       :: MCP 工具/能力/客户端目录、密钥与运行时授权、调用历史、页面快照、写命令协议、设置值归一化、草稿与播放集路由
   PdxLauncher.App/             :: 243 个 .cs + 27 个 .xaml（不含 bin/obj），WinUI 3 层
     Assets/                    :: AppIcon.ico（9 帧 16→256）+ 8 张模板同名 PNG，全部由 tools/gen-app-icon.py 生成
     Strings/                   :: zh-CN/en-US 的 Resources.resw（文案唯一真源，见 README.md）
@@ -801,7 +807,7 @@ docs/PDX-SDK/                :: PDX.SDK 的反编译参考（只读，不参与�
                                 ilspycmd -p --nested-directories -o docs/PDX-SDK/PDX.SDK sdk/pdx/PDX.SDK.dll
                                 （Contracts / Network 同理；生成后删掉各目录的 *.csproj）
 tests/
-  PdxLauncher.Checks/          :: 209 个检查类，纯 console 自检（无 xunit，因为离线）
+  PdxLauncher.Checks/          :: 213 个检查类，纯 console 自检（无 xunit，因为离线）
   fixtures/                    :: 抓下来的真实数据样本
 docs/
   HANDOFF.md                   :: 交接文档：已完成项 / 已知缺陷 / 下一步
@@ -826,7 +832,7 @@ tools/
 > 逐字节重读批处理文件，非 ASCII 字节在 cp936 等代码页下会把行边界撕开，导致偶发的
 > `'行文件:' is not recognized as an internal or external command` 之类假报错。
 
-检查工程目前有 **209 个检查类**；其余 `.cs` 文件是自检框架与替身。
+检查工程目前有 **213 个检查类**；其余 `.cs` 文件是自检框架与替身。
 
 ---
 
@@ -836,8 +842,11 @@ tools/
 dotnet "tests\PdxLauncher.Checks\bin\Release\net11.0\PdxLauncher.Checks.dll"
 ```
 
-输出 `检查类: 209，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
+输出 `检查类: 213，失败: 0，断言失败总数: 0` 即通过（真机段只锁结构——行数、启用态这类本机数据只打印 `info` 不作断言，Victoria 3 播放集那条写死的 `mod 行数 >= 22` 已按这个原则删掉，见 HANDOFF §0.85.5；CK3 播放集条数同理从 `>= 3` 放宽到 `>= 1`，见 §0.99）。覆盖：Steam 探测与
 launcher-settings 解析、两套加载文件格式的写入/回读、播放集与 sqlite、Mod 库只读读取、
+Steamworks 接口取法（三种转发壳形态 `call [rip+disp]` / `jmp [rip+disp]` / `mov [rip+disp]; jmp rax` 的识别、
+空槽判不可调、候选版本表的顺序即语义：Apps 008 必须排在 009 前、UserStats 012 必须排在 013 前、
+判据（`accept`）拒掉的候选要继续回退且判据抛异常按不接受）、
 Mod 创建（legacy `.mod`/`descriptor.mod` 与 V3 `.metadata/metadata.json` 生成、非法输入拒绝、本地清单合并、发布记录与发布协议参数、
 工坊发布面：可见性四档映射、1 MB 与张数上限、五种 YouTube 链接解析、30 种语言码与归一化、请求 JSON 全字段往返、旧 `public` 记录回显、内嵌默认封面的 PNG 签名与落盘一致、
 描述 BBCode 解析（标题 / 列表 / 分隔线 / 链接 / 图片 / 视频缩略图 / `[noparse]` / 未知标签原样保留 / 超长截断）、标题与描述的 UTF-8 字节上限（汉字 3 字节、emoji 4 字节、128 与 8000 的边界）、绑定已有工坊条目（id 解析边界、四态发布文案判据、`workshop-mine` / `workshop-mine-detail` 结果往返、原生结果结构体 416 / 9760））
@@ -880,13 +889,13 @@ csproj 的 `<ApplicationIcon>` / MainWindow 的 `AppWindow.SetIcon` / publish.cm
 和「多个引擎都失败时提示里逐条列名」；还有「重试」清冷却的口径：点名的主机冷却全部解除、额度冷却与恢复时间
 原样保留、清完之后仍然能重新标记冷却。
 MCP 自检覆盖密钥哈希与一次性 token、固定时间校验、禁用/过期/轮换/删除、空能力拒绝、能力到工具的
-按域授权、兼容模式只读、总开关与密钥权限热更新、六客户端目录和配置生成不泄露原始 token、Codex TOML、
-ZCode 嵌套结构、能力发现元工具、页面快照白名单、变更计划生命周期、App 批准后执行、调用历史元数据、
-设置页入口和新手引导结构。主要检查类有 `McpAccessKeyChecks`、`McpAccessStateChecks`、
+读写分离与旧密钥降级、兼容模式只读、总开关与密钥权限热更新、六客户端目录和配置生成不泄露原始 token、
+Codex TOML、ZCode 嵌套结构、能力发现元工具、页面快照白名单、写命令协议往返、设置值读 / 写同源、
+调用历史元数据、设置页入口和新手引导结构。主要检查类有 `McpAccessKeyChecks`、`McpAccessStateChecks`、
 `McpCapabilityChecks`、`McpToolCatalogChecks`、`McpPageSnapshotChecks`、`McpPageSnapshotSourceChecks`、
-`McpChangePlanChecks`、`McpChangePlanStoreChecks`、`McpChangePlanLifecycleChecks`、
-`McpChangePlanExecutorChecks`、`McpCallHistoryChecks`、`SettingsMcpChecks`、`McpGuidePageChecks`。
-只读协议 smoke 直接向 MCP 宿主发送 `initialize`、`tools/list`、`list_games`，命令见 [MCP.md](MCP.md#用-powershell-做最小-smoke)。
+`McpCommandProtocolChecks`、`McpSettingValueChecks`、`McpCallHistoryChecks`、`SettingsMcpChecks`、
+`McpGuidePageChecks`。协议 smoke 直接向 MCP 宿主发送 `initialize`、`tools/list` 与各类工具调用，
+并断言兼容模式 / 只读密钥不暴露写工具，命令见 [MCP.md](MCP.md#用-powershell-做最小-smoke)。
 
 以及界面规范：XAML / C# 里的 `Padding`、`Margin`、`Spacing`、`RowSpacing`、`ColumnSpacing` 每个分量都是 4 的倍数，`CornerRadius` 只用 0/4/8（`SpacingChecks`，规则见 §8）。
 
@@ -913,7 +922,7 @@ ZCode 嵌套结构、能力发现元工具、页面快照白名单、变更计�
 | 本启动器日志 | `data\logs\pdxnext.log` | 同上 |
 | MCP 日志 | `data\logs\pdxnext-mcp.log` | 同上；stdout 不写日志 |
 | MCP 草稿 | `data\mcp\upload-drafts\<gameId>\<mod 路径哈希>.json` | MCP 按密钥能力写入；不发布 |
-| MCP 密钥 / 调用 / 计划 | `data\pdxnext.sqlite` 的 `mcp_access_keys` / `mcp_calls` / `mcp_change_plans` | 密钥只存哈希与前缀；调用只存元数据；计划需 App 批准 |
+| MCP 密钥 / 调用 | `data\pdxnext.sqlite` 的 `mcp_access_keys` / `mcp_calls` | 密钥只存哈希与前缀；调用只存元数据。旧 `mcp_change_plans` 表保留但已停用 |
 
 本启动器和官方启动器可以共存，随便来回切，互不影响。
 数据根目录由 `PdxDataRoot` 决定（`src/PdxLauncher.Core/Configuration/PdxDataRoot.cs`）：
@@ -1112,11 +1121,15 @@ pwsh -File scripts/measure-interaction.ps1 -Scenario All
 
 ### 帧预算（Frame Budget）裁决指标
 
-| 指标 | 目标预算 | 警告线 | 严重失败线 | 典型优化手段 |
-| :--- | :--- | :--- | :--- | :--- |
-| **切页最大帧 (Max Frame)** | ≤ 200 ms | 200~500 ms | > 500 ms | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
-| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | 33.3~50 ms | > 50 ms | `ContainerContentChanging` 分相加载、项模板轻量化 |
-| **列表项实化 (GenerateItems)** | ≤ 100 ms | 100~150 ms | > 150 ms | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
-| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 20~50 ms | > 50 ms | 减少高频分配、避免循环内闭包与大字符串拼接 |
+阈值的唯一来源是 [`scripts/perf-budgets.json`](../scripts/perf-budgets.json)；下表只是人读摘要。
+测量方法与口径见 [`docs/PERF-METHOD.md`](PERF-METHOD.md)。
 
-详见 [docs/PERF-BASELINE.md](file:///G:/Work/paradox启动器/docs/PERF-BASELINE.md)。
+| 指标 | 阈值 | 门禁类型 | 典型优化手段 |
+| :--- | :--- | :--- | :--- |
+| **切页最大帧 (Max Frame)** | ≤ 500 ms（核心页目标 200 ms） | **硬门禁** | 模板去重、避免复杂嵌套控件、懒加载未显示区域 |
+| **滚动帧 p95 (P95 Frame)** | ≤ 33.3 ms (30fps) | **硬门禁** | `ContainerContentChanging` 分相加载、项模板轻量化 |
+| **列表项实化 (GenerateItems)** | ≤ 150 ms | 只报数 | 避免在 DataTemplate 中使用 NumberBox、复杂 UserControl |
+| **GC 单次暂停 (GC Pause)** | ≤ 20 ms | 只报数 | 减少高频分配、避免循环内闭包与大字符串拼接 |
+
+工具输出 `PERF_RESULT=PASS|FAIL|UNKNOWN`：只有两个硬门禁决定它；`FAIL` 退出码 6，
+`UNKNOWN`（指标不足）退出码 7。详见 [docs/PERF-BASELINE.md](PERF-BASELINE.md)。

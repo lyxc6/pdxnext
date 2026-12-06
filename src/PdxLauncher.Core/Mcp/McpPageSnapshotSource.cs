@@ -7,23 +7,8 @@ using PdxLauncher.Core.Games;
 /// <summary>把页面背后的业务数据投影成 MCP 只读快照。</summary>
 public static class McpPageSnapshotSource
 {
-    /// <summary>设置页允许进入快照的字段；MCP 权限、代理、Steam、翻译密钥、账号一律不在内。</summary>
-    public static readonly IReadOnlyList<string> PublicSettingKeys = (string[])
-    [
-        nameof(AppSettings.UiLanguage),
-        nameof(AppSettings.PlaySetPageDisplayMode),
-        nameof(AppSettings.AlwaysOnTop),
-        nameof(AppSettings.BackgroundDisplayMode),
-        nameof(AppSettings.ModThumbnailSize),
-        nameof(AppSettings.AutoCheckUpdates),
-        nameof(AppSettings.TranslateEnabled),
-        nameof(AppSettings.TranslateTargetLanguage),
-        nameof(AppSettings.TranslateNamesEnabled),
-        nameof(AppSettings.TranslateDescriptionEnabled),
-        nameof(AppSettings.TranslateChangelogEnabled),
-        nameof(AppSettings.TranslateCommentsEnabled),
-        nameof(AppSettings.WorkshopPageSize),
-    ];
+    /// <summary>设置页允许进入快照的字段；凭据、代理与内部 UI 状态一律不在内（见 <see cref="McpSettingCatalog"/>）。</summary>
+    public static IReadOnlyList<string> PublicSettingKeys => McpSettingCatalog.ReadableKeys;
 
     /// <summary>播放集页快照。</summary>
     public static McpPageSnapshot PlaySets(
@@ -47,8 +32,7 @@ public static class McpPageSnapshotSource
                 {
                     ["name"] = set.Name,
                     ["isActive"] = McpPageValueText.Bool(set.IsActive),
-                },
-                set.Name))
+                }))
             .ToArray();
         return McpPageSnapshotPaging.Slice("playsets", "播放集", game.GameId, rows, offset, limit);
     }
@@ -56,22 +40,20 @@ public static class McpPageSnapshotSource
     /// <summary>设置页快照；敏感字段不进入输出。</summary>
     public static McpPageSnapshot Settings(AppSettings settings, int offset, int limit)
     {
-        var properties = typeof(AppSettings).GetProperties();
-        var rows = properties
-            .Where(property => PublicSettingKeys.Contains(property.Name))
-            .OrderBy(static property => property.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(property =>
+        ArgumentNullException.ThrowIfNull(settings);
+        var rows = McpSettingCatalog.ReadableKeys
+            .Select(key =>
             {
-                // 展示值与执行器比较的 expectedHash 必须同源（见 McpPageValueText）。
-                var text = McpPageValueText.FromSetting(settings, property.Name);
+                // 展示值与写命令的反向解析必须同源（见 McpPageValueText / McpSettingValue）。
+                var text = McpPageValueText.FromSetting(settings, key);
                 return new McpPageRow(
-                    property.Name,
+                    key,
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["key"] = property.Name,
+                        ["key"] = key,
                         ["value"] = text,
-                    },
-                    text);
+                        ["writable"] = McpPageValueText.Bool(McpSettingCatalog.IsWritable(key)),
+                    });
             })
             .ToArray();
         return McpPageSnapshotPaging.Slice("settings", "设置", string.Empty, rows, offset, limit);

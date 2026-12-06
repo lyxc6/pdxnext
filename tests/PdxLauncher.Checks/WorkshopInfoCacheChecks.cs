@@ -29,6 +29,7 @@ public static class WorkshopInfoCacheChecks
             CheckUpsertAndMerge(fileSystem, root, clock, logger);
             CheckPersistence(fileSystem, root, clock, logger);
             CheckCover(fileSystem, root, clock, logger);
+            CheckCoverFileIndex(fileSystem, root, clock, logger);
             CheckCoverInvalidation(fileSystem, root, clock, logger);
             CheckDetailTtl(fileSystem, root, clock, logger);
             CheckDetailMeta(fileSystem, root, clock, logger);
@@ -192,6 +193,39 @@ public static class WorkshopInfoCacheChecks
         ChecksContext.Check(
             "缓存：按条目判定只认已落盘的封面",
             cache.TryGetCachedCover(new WorkshopInfoCacheEntry { Source = "steam", Id = "301" }, out _) == false);
+    }
+
+    /// <summary>
+    /// 引用集（磁盘配额的保护名单）：列表条目与合集子项两处记账都要被列出来，
+    /// 且没有封面的条目不能凭空多出一条空文件名。
+    /// </summary>
+    private static void CheckCoverFileIndex(
+        IFileSystem fileSystem,
+        string root,
+        IClock clock,
+        IAppLogger logger)
+    {
+        var cache = CreateCache(fileSystem, logger, clock, Path.Combine(root, "cover-index"));
+        cache.Upsert(new WorkshopInfoCacheEntry { Source = "steam", Id = "400", Name = "HasCover" });
+        cache.Upsert(new WorkshopInfoCacheEntry { Source = "steam", Id = "401", Name = "NoCover" });
+
+        cache.SetCover("steam:400", "steam/400.png", "https://images.steamusercontent.com/400.png");
+
+        // 合集子项没有列表元数据，只走 workshop_covers 那张表。
+        cache.SetCover("steam:999", "steam/999.png", "https://images.steamusercontent.com/999.png");
+
+        var files = cache.ListCoverFiles();
+
+        ChecksContext.Check(
+            "缓存：引用集包含列表条目的封面",
+            files.Any(file => file.Replace('\\', '/') == "steam/400.png"));
+        ChecksContext.Check(
+            "缓存：引用集包含合集子项的封面",
+            files.Any(file => file.Replace('\\', '/') == "steam/999.png"));
+        ChecksContext.Check(
+            "缓存：没有封面的条目不出现在引用集",
+            !files.Any(file => string.IsNullOrWhiteSpace(file) || file.Contains("401", StringComparison.Ordinal)));
+        ChecksContext.Equal("缓存：引用集条数与实际封面数一致", 2, files.Count);
     }
 
     private static void CheckDetailTtl(

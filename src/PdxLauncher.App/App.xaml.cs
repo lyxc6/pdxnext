@@ -33,6 +33,9 @@ public partial class App : Application
 {
     private Window? _window;
 
+    /// <summary>MCP 写命令管道服务端（随窗口生命周期启停）。</summary>
+    private static McpCommandServer? _mcpCommandServer;
+
     /// <summary>
     /// 当前主窗口。崩溃处理路径（<see cref="Services.CrashReporter"/>）需要它来拿 XamlRoot 弹框，
     /// 而那条路径拿不到注入的服务，所以这里只读暴露一个静态入口。
@@ -68,11 +71,18 @@ public partial class App : Application
 
         // 单实例：第一个窗口起来后再开监听，第二个进程点开时能直接把这里叫到前台。
         SingleInstanceGuard.StartActivationServer(_window.DispatcherQueue, _window);
+
+        // MCP 写命令：再由运行中的 App 在 UI 线程上执行，避免两进程同时写设置与播放集。
+        _mcpCommandServer = new McpCommandServer(_window.DispatcherQueue);
+        _mcpCommandServer.Start();
+
         _window.Closed += (_, _) =>
         {
             // 进程退出时干净取消在途的模型下载：.part 留在盘上，下次启动点「下载」继续。
             AppServices.LocalModelDownloads?.Dispose();
             SingleInstanceGuard.StopActivationServer();
+            _mcpCommandServer?.Stop();
+            _mcpCommandServer = null;
         };
 
         // UI 线程看门狗：任何页面上的同步长活（大文件加载、同步 IO/解码）都会在这里留下
@@ -198,7 +208,7 @@ public partial class App : Application
         // 自有库（data\pdxnext.sqlite）：官方 launcher-v2.sqlite 不在时接管 sqlite 格式的游戏，
         // 在的时候由 LauncherDbProjector 两边同步（读官方、写官方后镜像一份进自有库）。
         var ownPlaySets = new OwnDatabasePlaySetRepository(database, logger, clock);
-        var projector = new LauncherDbProjector(fileSystem, sqlitePlaySets, ownPlaySets, database, logger);
+        var projector = new LauncherDbProjector(fileSystem, sqlitePlaySets, ownPlaySets, database, logger, pathRelocator);
         var playSets = new PlaySetRepositoryRouter(
             sqlitePlaySets,
             jsonPlaySets,
@@ -315,7 +325,9 @@ public partial class App : Application
             new NetworkLink(network.Http, network.PdxHttp, network.TranslationTransport),
             localTranslation,
             libraries,
-            pathRelocator);
+            pathRelocator,
+            playSets.RawFor,
+            modThumbnails);
 
         logger.Info("服务装配完成");
 

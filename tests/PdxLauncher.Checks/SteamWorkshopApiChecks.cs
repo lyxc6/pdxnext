@@ -849,6 +849,18 @@ public static class SteamWorkshopApiChecks
         ChecksContext.Check("白名单：imgur.com 允许", OnlineHosts.IsAllowedHost("imgur.com"));
         ChecksContext.Check("白名单：imgur 子域不额外放行", !OnlineHosts.IsAllowedHost("evil.imgur.com"));
 
+        // 工坊详情页的画廊原图仍是 Akamai 时代的老主机（真机日志里 30 条「域名不在白名单内」
+        // 全部来自它）：必须放行这个精确主机，否则详情图片墙整片空白。
+        ChecksContext.Check(
+            "白名单：steamuserimages-a.akamaihd.net 允许（工坊画廊原图）",
+            OnlineHosts.IsAllowedHost("steamuserimages-a.akamaihd.net"));
+        ChecksContext.Check(
+            "白名单：akamaihd 子域不额外放行",
+            !OnlineHosts.IsAllowedHost("evil.steamuserimages-a.akamaihd.net"));
+        ChecksContext.Check(
+            "白名单：新图片 CDN 仍然允许",
+            OnlineHosts.IsAllowedHost("images.steamusercontent.com"));
+
         // PostFormAsync 也必须过同一道白名单门：越界在发请求前就抛。
         var fetcher = new HttpFetcher(new NullLogger());
         try

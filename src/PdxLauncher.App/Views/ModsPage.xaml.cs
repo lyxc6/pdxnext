@@ -140,6 +140,8 @@ public sealed partial class ModsPage : Page
 
             AppServices.CurrentGameChanged -= OnCurrentGameChanged;
             AppServices.CurrentGameChanged += OnCurrentGameChanged;
+            AppServices.McpPlaySetsChanged -= OnMcpPlaySetsChanged;
+            AppServices.McpPlaySetsChanged += OnMcpPlaySetsChanged;
 
             _viewModel.RowRevealRequested -= OnRowRevealRequested;
             _viewModel.RowRevealRequested += OnRowRevealRequested;
@@ -168,6 +170,7 @@ public sealed partial class ModsPage : Page
         _globalBusyBinding.Dispose();
         _globalConvertBinding.Dispose();
         AppServices.CurrentGameChanged -= OnCurrentGameChanged;
+        AppServices.McpPlaySetsChanged -= OnMcpPlaySetsChanged;
         _viewModel.RowRevealRequested -= OnRowRevealRequested;
 
         _convertCts?.Cancel();
@@ -179,6 +182,20 @@ public sealed partial class ModsPage : Page
         if (!DispatcherQueue.TryEnqueue(() => _ = ReloadAsync()))
         {
             AppServices.Logger.Warn("ModsPage 无法派发游戏切换事件");
+        }
+    }
+
+    private void OnMcpPlaySetsChanged(object? sender, string gameId)
+    {
+        if (AppServices.CurrentGame is { } game
+            && !string.Equals(game.GameId, gameId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!DispatcherQueue.TryEnqueue(() => _ = ReloadAsync()))
+        {
+            AppServices.Logger.Warn("ModsPage 无法派发 MCP 播放集变更事件");
         }
     }
 

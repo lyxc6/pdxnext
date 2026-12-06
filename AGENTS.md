@@ -122,15 +122,19 @@
 8. **交互性能红线（Frame Budget）**：
    - 虚拟化长列表（ListView/GridView）的 `DataTemplate` 内禁止嵌套重量级复合控件（如 `NumberBox`、未虚拟化的嵌套列表等），一律使用轻量原生控件（如 `Button`+`TextBlock`、按需激活的轻量 `TextBox`）或采用分相渲染加载（`ContainerContentChanging` Phase 0/1）。
    - 任何触碰 UI 页面、控件模板、渲染逻辑或高频数据流绑定的改动，一级导航单帧耗时预算严守 ≤ 500 ms（核心页目标 ≤ 200 ms），长列表滚动帧时间 p95 严守 ≤ 33 ms，`GenerateItems` 单次耗时 ≤ 150 ms。
+   - 阈值的唯一来源是 `scripts/perf-budgets.json`（文档只引用它，不要再各自抄数字）。
+     其中 Max Frame 与滚动 p95 是**硬门禁**；`GenerateItems` 与 GC 只报数标线，不判失败。
 
 ## 5. 交付格式
 
 每轮结束给四行：**做了什么 / 证据（`dev.cmd build` 输出 + 实测）/ 没做什么及原因 / 下一步建议**。
 **若改动涉及 UI 页面、控件模板、导航路由或高频数据绑定**，证据中**必须附带性能实测数据表**（使用 `dev.cmd perf` 或 `scripts/measure-interaction.ps1` 跑出的改前 vs 改后对照，包含 Max Frame、p95、GenerateItems 等指标），严禁仅以「界面正常打开」作为通过证据。
+证据必须带上工具输出的 `PERF_RESULT=`（`PASS` / `FAIL` / `UNKNOWN`）与逐场景表；`FAIL` 时退出码为 6，不得合入。
 
 ## 6. 深入
 
-- `docs/AGENT-WORKFLOW.md`：角色、分支、派活模板、并发隔离、验收七条、§10 本地开发入口
+- `docs/AGENT-WORKFLOW.md`：角色、分支、派活模板、并发隔离、验收清单、§10 本地开发入口
+- `docs/PERF-METHOD.md`：交互性能测量方法论（三层口径、p95 与 marker 规则、已知限制）
 - `docs/DEVELOPMENT.md`：构建、目录结构、自检、数据隔离、排错
 - `docs/VERSIONING.md`：版本号、发版流程、分支与热修
 - `docs/HANDOFF.md`：逐轮交接记录

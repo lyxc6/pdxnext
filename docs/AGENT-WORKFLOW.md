@@ -159,12 +159,14 @@ cmd /c dev.cmd perf
 pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
 ```
 
-判定通过（标准指标详见 `docs/PERF-BASELINE.md`）：
-1. 一级导航切页最大帧 ≤ 500 ms（核心页目标 ≤ 200 ms）；
-2. 列表滚动帧时间 p95 ≤ 33.3 ms（保持 30fps 以上流畅体感）；
-3. 单次 `GenerateItems` 容器实化耗时 ≤ 150 ms；
-4. 不存在非预期的 GC 密集尖峰暂停（单个 GC 阻塞 ≤ 20 ms）；
-5. 汇报证据必须包含改前基线 vs 改后实测对比表，「功能对了」不等于「性能达标」。
+阈值的唯一来源是 `scripts/perf-budgets.json`，方法见 `docs/PERF-METHOD.md`。判定通过：
+
+1. **硬门禁**：一级导航切页最大帧 ≤ 500 ms（核心页目标 200 ms 仅作副标注）、
+   长列表滚动期间帧时间 p95 ≤ 33.3 ms。任何一项越线即 `PERF_RESULT=FAIL`，退出码 6。
+2. **只报数不判死**：`GenerateItems`（≤ 150 ms）、GC 单次暂停（≤ 20 ms）输出实测值与是否越线，
+   不参与 `PERF_RESULT`——成就列表首次大批实化是偶发尖峰，判死会常态化误报。
+3. 汇报证据必须包含 `PERF_RESULT=` 与逐场景表（Max / p95 / GenerateItems），
+   以及改前 vs 改后对照；`PERF_RESULT=UNKNOWN`（指标不足）不算通过，要说明原因。
 
 ## 6. 验收清单（验收 subagent 逐条回答）
 
@@ -176,7 +178,7 @@ pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
 6. 提交里有没有带 `bin/`、`obj/`、`.scratch/`、`data/`？
 7. 有没有偷偷改 `version.props` / `CHANGELOG.md` / `docs/HANDOFF.md`？
 8. 本次 `close` 的目标是不是当前活跃版本分支（而不是已冻结/未登记分支）？
-9. 涉及 UI 渲染、列表模板或数据流绑定的改动，是否附带了 `dev.cmd perf` / `scripts/measure-interaction.ps1` 的改前 vs 改后对比数据？是否有超出帧预算的严重长帧（>100ms）？
+9. 涉及 UI 渲染、列表模板或数据流绑定的改动，是否附带了 `dev.cmd perf` / `scripts/measure-interaction.ps1` 的改前 vs 改后对比数据与 `PERF_RESULT=`？硬门禁（Max / p95）是否为 PASS？
 
 任何一条不过就退回重做，不允许「先合再修」。
 

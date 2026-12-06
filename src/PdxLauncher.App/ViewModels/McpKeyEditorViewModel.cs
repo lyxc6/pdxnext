@@ -51,9 +51,11 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
         OnPropertyChanged(nameof(UploadReadEnabled));
         OnPropertyChanged(nameof(UploadWriteEnabled));
         OnPropertyChanged(nameof(PlaySetsReadEnabled));
-        OnPropertyChanged(nameof(PlaySetsPlanEnabled));
+        OnPropertyChanged(nameof(PlaySetsWriteEnabled));
         OnPropertyChanged(nameof(SettingsReadEnabled));
-        OnPropertyChanged(nameof(SettingsPlanEnabled));
+        OnPropertyChanged(nameof(SettingsWriteEnabled));
+        OnPropertyChanged(nameof(WorkshopWriteEnabled));
+        OnPropertyChanged(nameof(SavesWriteEnabled));
         OnPropertyChanged(nameof(SelectedCapabilitiesText));
         OnPropertyChanged(nameof(CanSaveName));
         OnPropertyChanged(nameof(HasWriteCapability));
@@ -112,14 +114,16 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
 
     public bool HasError => _errorMessage.Length > 0;
 
-    // 七个能力复选框各自一个公开属性，x:Bind TwoWay 直接写回。
+    // 九个能力复选框各自一个公开属性，x:Bind TwoWay 直接写回。
     public bool GamesReadEnabled { get; set; }
     public bool UploadReadEnabled { get; set; }
     public bool UploadWriteEnabled { get; set; }
     public bool PlaySetsReadEnabled { get; set; }
-    public bool PlaySetsPlanEnabled { get; set; }
+    public bool PlaySetsWriteEnabled { get; set; }
     public bool SettingsReadEnabled { get; set; }
-    public bool SettingsPlanEnabled { get; set; }
+    public bool SettingsWriteEnabled { get; set; }
+    public bool WorkshopWriteEnabled { get; set; }
+    public bool SavesWriteEnabled { get; set; }
 
     /// <summary>复选框变化后由页面调用：刷新摘要、保存可用性与写入风险提示。</summary>
     public void OnCapabilityChanged()
@@ -129,8 +133,10 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
         OnPropertyChanged(nameof(HasWriteCapability));
     }
 
-    /// <summary>勾选任一写入能力就显示「AI 写入仍要你确认」的提示。</summary>
-    public bool HasWriteCapability => UploadWriteEnabled || PlaySetsPlanEnabled || SettingsPlanEnabled;
+    /// <summary>勾选任一写入能力就显示「这个密钥能改数据」的风险提示。</summary>
+    public bool HasWriteCapability =>
+        UploadWriteEnabled || PlaySetsWriteEnabled || SettingsWriteEnabled
+        || WorkshopWriteEnabled || SavesWriteEnabled;
 
     public static string CapabilityLabel(string capability) => T(KeysFor(capability).Title);
 
@@ -264,9 +270,12 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
         McpCapabilityCatalog.UploadRead => UploadReadEnabled,
         McpCapabilityCatalog.UploadWrite => UploadWriteEnabled,
         McpCapabilityCatalog.PlaySetsRead => PlaySetsReadEnabled,
-        McpCapabilityCatalog.PlaySetsPlan => PlaySetsPlanEnabled,
+        McpCapabilityCatalog.PlaySetsWrite => PlaySetsWriteEnabled,
         McpCapabilityCatalog.SettingsRead => SettingsReadEnabled,
-        _ => SettingsPlanEnabled,
+        McpCapabilityCatalog.SettingsWrite => SettingsWriteEnabled,
+        McpCapabilityCatalog.WorkshopWrite => WorkshopWriteEnabled,
+        McpCapabilityCatalog.SavesWrite => SavesWriteEnabled,
+        _ => false,
     };
 
     private void ApplyCapabilities(IReadOnlyList<string> capabilities)
@@ -276,9 +285,11 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
         UploadReadEnabled = set.Contains(McpCapabilityCatalog.UploadRead);
         UploadWriteEnabled = set.Contains(McpCapabilityCatalog.UploadWrite);
         PlaySetsReadEnabled = set.Contains(McpCapabilityCatalog.PlaySetsRead);
-        PlaySetsPlanEnabled = set.Contains(McpCapabilityCatalog.PlaySetsPlan);
+        PlaySetsWriteEnabled = set.Contains(McpCapabilityCatalog.PlaySetsWrite);
         SettingsReadEnabled = set.Contains(McpCapabilityCatalog.SettingsRead);
-        SettingsPlanEnabled = set.Contains(McpCapabilityCatalog.SettingsPlan);
+        SettingsWriteEnabled = set.Contains(McpCapabilityCatalog.SettingsWrite);
+        WorkshopWriteEnabled = set.Contains(McpCapabilityCatalog.WorkshopWrite);
+        SavesWriteEnabled = set.Contains(McpCapabilityCatalog.SavesWrite);
     }
 
     private static (string Title, string Description) KeysFor(string capability) => capability switch
@@ -287,9 +298,11 @@ public sealed class McpKeyEditorViewModel : LocalizedObservableObject
         McpCapabilityCatalog.UploadRead => (Keys.SettingsMcpCapUploadRead, Keys.SettingsMcpCapUploadReadDesc),
         McpCapabilityCatalog.UploadWrite => (Keys.SettingsMcpCapUploadWrite, Keys.SettingsMcpCapUploadWriteDesc),
         McpCapabilityCatalog.PlaySetsRead => (Keys.SettingsMcpCapPlaySetsRead, Keys.SettingsMcpCapPlaySetsReadDesc),
-        McpCapabilityCatalog.PlaySetsPlan => (Keys.SettingsMcpCapPlaySetsPlan, Keys.SettingsMcpCapPlaySetsPlanDesc),
+        McpCapabilityCatalog.PlaySetsWrite => (Keys.SettingsMcpCapPlaySetsWrite, Keys.SettingsMcpCapPlaySetsWriteDesc),
         McpCapabilityCatalog.SettingsRead => (Keys.SettingsMcpCapSettingsRead, Keys.SettingsMcpCapSettingsReadDesc),
-        _ => (Keys.SettingsMcpCapSettingsPlan, Keys.SettingsMcpCapSettingsPlanDesc),
+        McpCapabilityCatalog.SettingsWrite => (Keys.SettingsMcpCapSettingsWrite, Keys.SettingsMcpCapSettingsWriteDesc),
+        McpCapabilityCatalog.WorkshopWrite => (Keys.SettingsMcpCapWorkshopWrite, Keys.SettingsMcpCapWorkshopWriteDesc),
+        _ => (Keys.SettingsMcpCapSavesWrite, Keys.SettingsMcpCapSavesWriteDesc),
     };
 
     private void SetError(string message)

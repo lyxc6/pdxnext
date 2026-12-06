@@ -352,6 +352,63 @@ public sealed class OwnDatabasePlaySetRepository : IPlaySetRepository
     }
 
     /// <inheritdoc />
+    public Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(updates);
+
+        var updatedAt = _clock.UtcNow.ToUnixTimeMilliseconds();
+        return WriteReturningAsync<int>(
+            game,
+            "批量对齐 mod 路径",
+            connection =>
+            {
+                var changed = 0;
+                foreach (var update in updates)
+                {
+                    if (update.ModId == Guid.Empty)
+                    {
+                        continue;
+                    }
+
+                    var sets = new List<string>(3);
+                    var parameters = new List<object?>(4);
+                    // 只写非空列：拿不到新值的一列保持自有库原样，避免把已有路径抹成 null。
+                    if (!string.IsNullOrWhiteSpace(update.DirPath))
+                    {
+                        sets.Add("dirPath = ?");
+                        parameters.Add(update.DirPath);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(update.ArchivePath))
+                    {
+                        sets.Add("archivePath = ?");
+                        parameters.Add(update.ArchivePath);
+                    }
+
+                    if (sets.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    sets.Add("updatedAt = ?");
+                    parameters.Add(updatedAt);
+                    parameters.Add(game.GameId);
+                    parameters.Add(update.ModId.ToString("D"));
+                    changed += connection.Execute(
+                        "UPDATE mods SET " + string.Join(", ", sets) + " WHERE gameId = ? AND id = ?",
+                        parameters.ToArray());
+                }
+
+                return AppResult<int>.Ok(changed);
+            },
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<AppResult<bool>> UpdateModRegistryIdAsync(
         GameInstallation game,
         Guid modId,

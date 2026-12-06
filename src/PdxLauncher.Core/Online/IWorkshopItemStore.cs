@@ -72,6 +72,15 @@ public interface IWorkshopItemStore
     /// <param name="limit">最多返回条数。</param>
     IReadOnlyList<WorkshopInfoCacheEntry> List(WorkshopSource source, string? gameId, int limit);
 
+    /// <summary>
+    /// 列出所有仍被记账引用的封面相对文件名（含 <c>steam/</c>、<c>pdx/</c> 子目录）。
+    /// <para>
+    /// 磁盘配额清理用它做保护集：仍被条目引用的封面说明界面还会用到，删掉只会让下次重新下载，
+    /// 只有「库里已经没有引用」的孤儿文件才允许按最旧优先清理。
+    /// </para>
+    /// </summary>
+    IReadOnlyList<string> ListCoverFiles();
+
     /// <summary>清空全部条目。</summary>
     void Clear();
 

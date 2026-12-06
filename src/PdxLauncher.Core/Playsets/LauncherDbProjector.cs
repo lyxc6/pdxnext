@@ -34,6 +34,7 @@ public sealed class LauncherDbProjector
     private readonly OwnDatabasePlaySetRepository _own;
     private readonly PdxDatabase _database;
     private readonly IAppLogger _logger;
+    private readonly ModPathRelocator? _pathRelocator;
 
     /// <summary>创建搬运器。</summary>
     public LauncherDbProjector(
@@ -41,7 +42,8 @@ public sealed class LauncherDbProjector
         PlaySetRepository official,
         OwnDatabasePlaySetRepository own,
         PdxDatabase database,
-        IAppLogger logger)
+        IAppLogger logger,
+        ModPathRelocator? pathRelocator = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(official);
@@ -53,6 +55,7 @@ public sealed class LauncherDbProjector
         _own = own;
         _database = database;
         _logger = logger;
+        _pathRelocator = pathRelocator;
     }
 
     /// <summary>官方库文件是否在（这款游戏用 sqlite 存储时才有意义）。</summary>
@@ -277,13 +280,40 @@ public sealed class LauncherDbProjector
 
         var library = await _own.GetModLibraryAsync(game, cancellationToken).ConfigureAwait(false);
         var modRows = new List<PlaySetMod>(library.Count);
+        var roots = new RelocationRoots(Array.Empty<string>(), game.InstallRoot, game.GameDataDir, game.ModDir);
         foreach (var entry in library)
         {
+            var dirPath = entry.DirPath ?? string.Empty;
+            var archivePath = entry.ArchivePath;
+            // 自有库里可能还留着搬盘前的旧路径：投回官方库前先按磁盘真路径换算，
+            // 否则官方启动器下次据此写 content_load.json 又把游戏指回空目录。
+            if (_pathRelocator is not null)
+            {
+                var workshopId = SteamWorkshop.GetWorkshopId(entry.SteamId, entry.GameRegistryId);
+                if (!string.IsNullOrWhiteSpace(dirPath))
+                {
+                    var relocated = _pathRelocator.TryRelocate(dirPath, roots, game.SteamAppId, workshopId, ModContentKind.Directory);
+                    if (relocated.IsValid && !string.IsNullOrWhiteSpace(relocated.Path))
+                    {
+                        dirPath = relocated.Path;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(archivePath))
+                {
+                    var relocated = _pathRelocator.TryRelocate(archivePath, roots, game.SteamAppId, workshopId, ModContentKind.Archive);
+                    if (relocated.IsValid && !string.IsNullOrWhiteSpace(relocated.Path))
+                    {
+                        archivePath = relocated.Path;
+                    }
+                }
+            }
+
             modRows.Add(new PlaySetMod(
                 entry.ModId,
                 entry.Name,
-                entry.DirPath ?? string.Empty,
-                entry.ArchivePath,
+                dirPath,
+                archivePath,
                 entry.GameRegistryId,
                 entry.ThumbnailPath,
                 entry.RequiredVersion,

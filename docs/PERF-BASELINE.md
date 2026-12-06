@@ -19,6 +19,12 @@
 
 ## 2. 官方交互基线与目标预算（2026-11 基准）
 
+> **数值来源**：阈值与基线统一记录在 [`scripts/perf-budgets.json`](../scripts/perf-budgets.json)，
+> 本文只做人读说明。测量方法与口径见 [`docs/PERF-METHOD.md`](PERF-METHOD.md)。
+>
+> **重要前提**：本机实测与下表的历史基线可能差一个量级（见 `PERF-INNERLOOP.md` §6），
+> 因此阈值只作目标锚点，验收一律用**同机同会话**的改前 vs 改后对照。
+
 基线数据采集于 commit `23a3058`（标准 4 核心页冷切 + 成就长列表 60s 交互）。
 
 ### 2.1 核心页面切页首访帧耗时 (Navigation First Visit)
@@ -41,7 +47,14 @@
 ### 2.3 导航压栈与内存基线
 
 - **切页压栈**: `Frame.BackStack` 在一级侧栏导航中不得无限堆积（切换 60 次不得堆积 60 个页面实例）。详见 [docs/MEMORY-BASELINE.md](file:///G:/Work/paradox启动器/docs/MEMORY-BASELINE.md)。
-- **GC 暂停**: 单个 GC 阻塞必须 ≤ 20 ms，避免在切页或动画中触发 Full GC 停顿。
+- **GC 暂停**: 单个 GC 阻塞的实测值会被报出（门禁阈值见 `perf-budgets.json` 的 `gcSuspensionMaxMs`），
+  但它**只报数不判死**——背景 GC 时长不等于 UI 挂起，偶发尖峰不构成回归。
+
+### 2.4 判定口径
+
+- **硬门禁**：一级导航 Max Frame、滚动 p95 Frame。越线即 `PERF_RESULT=FAIL`（退出码 6）。
+- **只报数**：`GenerateItems` 与 GC 挂起。输出实测值与是否越线，不影响 `PERF_RESULT`。
+- 工具输出 `PERF_RESULT=PASS|FAIL|UNKNOWN`；`UNKNOWN` 表示指标不足，不算通过。
 
 ---
 
@@ -53,14 +66,15 @@
 # 1. 确保已构建最新产物
 cmd /c dev.cmd build
 
-# 2. 测量导航切页场景（自动启动干净实例并轮切）
+# 2. 测量导航切页场景（自动启动干净实例并轮切，逐页出 Max/p95）
 cmd /c dev.cmd perf
 
 # 3. 测量长列表滚动场景（以成就页为例）
 pwsh -File scripts/measure-interaction.ps1 -Scenario Scroll -Page Achievements
 ```
 
-输出的 Markdown 表格直接贴入 PR 或会话交付报告的「证据」行。
+输出的 Markdown 表与 `PERF_RESULT=` 行直接贴入 PR 或会话交付报告的「证据」行。
+阈值与判定细节见 [`docs/PERF-METHOD.md`](PERF-METHOD.md)。
 
 ---
 

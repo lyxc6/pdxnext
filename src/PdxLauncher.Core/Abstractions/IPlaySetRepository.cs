@@ -63,6 +63,16 @@ public interface IPlaySetRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// 批量写回已重定位的 mod 路径：搬盘 / 换 Steam 库后一次性把磁盘上找回的真路径写回库，
+    /// 避免官方启动器下次又按陈旧路径写坏加载文件。
+    /// <para>实现必须单事务 + 单次备份；只改非空路径列，空值表示该列保持原样。</para>
+    /// </summary>
+    Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// 就地修正一条 mod 的注册 ID（V0 加载文件写的是这一列）。
     /// <para>
     /// 真机场景：工坊内容目录存在，但官方库没写 <c>gameRegistryId</c>，V0 加载文件会静默丢行。

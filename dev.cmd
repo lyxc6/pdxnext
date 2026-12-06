@@ -6,12 +6,15 @@ rem      dev.cmd            stop the old instance, build Release, self check, ru
 rem      dev.cmd build      stop the old instance, build + self check, do not run
 rem      dev.cmd nobuild    skip build, stop the old instance and run the exe
 rem      dev.cmd logs       run, then follow data\logs\pdxnext.log in this console
-rem      dev.cmd perf       run interaction benchmark (Navigation/Scroll)
+rem      dev.cmd perf       run interaction benchmark (Navigation/Scroll), gate-aware
 rem      dev.cmd /?         usage
 rem
 rem  ASCII only -- see build.cmd. Localized text lives in scripts\messages.txt.
 rem  The last lines are machine readable DEV_* markers.
-rem  Exit codes: 0 ok, 1 build failed, 2 checks failed, 3 no exe, 4 app died.
+rem  Exit codes (build/run): 0 ok, 1 build failed, 2 checks failed, 3 no exe, 4 app died.
+rem  dev.cmd perf passes through perf-report/measure-interaction exit codes:
+rem    0 PASS, 1 no winapp, 2 bad args/files, 3 no exe, 4 no pid, 5 capture start failed,
+rem    6 performance gate FAIL (PERF_RESULT=FAIL), 7 metrics UNKNOWN.
 rem ---------------------------------------------------------------------------
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion

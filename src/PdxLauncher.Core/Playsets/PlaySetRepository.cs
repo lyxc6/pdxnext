@@ -910,6 +910,67 @@ public sealed class PlaySetRepository : IPlaySetRepository
     }
 
     /// <inheritdoc />
+    public Task<AppResult<int>> UpdateModPathsBatchAsync(
+        GameInstallation game,
+        IReadOnlyList<ModPathUpdate> updates,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(updates);
+
+        // 单事务 + 单次备份：搬盘后几十条路径一起改，绝不能一条一次全库镜像。
+        return WriteAsync<int>(
+            game,
+            "批量对齐 mod 路径",
+            (connection, ct) =>
+            {
+                if (updates.Count == 0 || !connection.TableExists("mods"))
+                {
+                    return AppResult<int>.Ok(0);
+                }
+
+                var columns = ReadTableColumns(connection, "mods");
+                if (columns.Count == 0 || !columns.Contains("id"))
+                {
+                    return AppResult<int>.Ok(0);
+                }
+
+                var updated = 0;
+                foreach (var update in updates)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (update.ModId == Guid.Empty)
+                    {
+                        continue;
+                    }
+
+                    var sets = new List<string>(2);
+                    var parameters = new List<object?>(3);
+                    // 复用 AddSet：只写非空列，空值保持原样（COALESCE 语义）。
+                    AddSet(sets, parameters, columns, "dirPath", NullIfBlank(update.DirPath));
+                    AddSet(sets, parameters, columns, "archivePath", NullIfBlank(update.ArchivePath));
+                    if (sets.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    parameters.Add(update.ModId.ToString("D"));
+                    updated += connection.Execute(
+                        "UPDATE mods SET " + string.Join(", ", sets) + " WHERE id = ?",
+                        parameters.ToArray());
+                }
+
+                if (updated > 0)
+                {
+                    _logger.Info("批量对齐官方 mod 库路径 " + updated + " 行（gameId=" + game.GameId + "）");
+                }
+
+                return AppResult<int>.Ok(updated);
+            },
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task<AppResult<bool>> UpdateModRegistryIdAsync(
         GameInstallation game,
         Guid modId,

@@ -7929,3 +7929,96 @@ mod 名和行尾三个按钮完全看不见，右栏也不能滚动到这些内�
 1. 下个版本：按 `docs/VERSIONING.md` §5.1 从 `main` 开新 `ver` 分支并先在 `main` 登记。
 2. 需要补丁时开 `ver/1.4.10`（或 1.5.x），不要在已冻结的 `ver/1.4.9` 上继续提交。
 3. 补一次「旧版本 → 1.4.9」自动更新演练，并更新 README 截图。
+
+---
+
+## 0.106 2026-12-06：1.4.10 起始体检 —— 路径对账误报修复 + Steam 探测崩溃待办
+
+对话分支：`sess/20261206-fix-reconcile-false-unresolved`（已 `--no-ff` 合回 `ver/1.4.10`，`cdb9026`）。
+
+### 0.106.1 做了什么
+
+- **修掉路径对账把有效路径误报成「找不到有效内容」**（`ModPathReconciler.Relocate`）。
+  根因是调用方只判 `TryRelocate(...).Path is null`：`TryRelocate` 对「原路径本来就有效」
+  返回 `Strategy=Original` 且 `Path == 入参`，调用方把这当成「找回失败」，于是库里路径完全正确的
+  mod 全部落进 `Unresolved`。改为返回 `(Path, Changed)`：`Path` 只在真的无效时为 null，
+  「无需写回」用独立的 `Changed` 表达。构造函数里因此不再需要 `IFileSystem`（已移除该依赖）。
+- 新增自检 `PathReconciliationChecks.CheckReconcilerValidPathIsNotUnresolved`：真实磁盘布局
+  （工坊目录 + `.metadata/metadata.json`）断言 `Examined=1 / IsEmpty / Unresolved=0 / 不碰库`。
+
+### 0.106.2 验证
+
+- 修复前真机复现：V3 全库 `examined=71 changes=0 unresolved=71`（`ActivePlaySet` 24 条同样全误报）。
+  修复后同一份真实数据：`examined=71 changes=0 unresolved=0`、`ActivePlaySet` 24 条同样 0。
+- `cmd /c dev.cmd build`：0 警告 0 错误，`检查类: 212，失败: 0`，`DEV_RESULT=PASS`。
+- 真机启动一轮（05:43）：日志只有 `后台路径对账完成（gameId=victoria3，写回 0 行，耗时 349 ms）`，
+  不再出现 71 个 mod 丢失的 WARN。
+
+### 0.106.3 没做什么 / 待办
+
+- **Steam 授权探测（`--steam-host probe`）在 V3 上 100% 崩溃，未修**：`exit=-1073741819`
+  （0xC0000005），崩在 `SteamDllProbe.ReadSteamId` 里对 `SteamAPI_SteamUser_v021()` 的调用之后。
+  已用独立原生探针复现：`SteamAPI_Init` 返回 1 成功，紧接着调 `SteamAPI_SteamUser_v021/020`
+  必然访问冲突；同一个 `SteamAPI_Init` 之后调 `SteamAPI_SteamApps_v008` 则正常。
+  同一份 `steam_api64.dll` 在「只读成就」路径（`--steam-host achievements`）里完全正常，
+  日志显示它自己 `Caching Steam ID: 76561198370719182`。DLC 页因此拿不到授权表，
+  只能退化为账号视图。时间线：11-25 至 12-03 该 probe 在 CK3 上一直 `exit=0`，
+  12-05 起全部崩溃（期间 `steam_api64.dll` 未变，本机只换了 V3 补丁/loader 状态）。
+  下个对话建议：先确认是否只在「打了 CreamAPI 的 V3 loader」下复现，
+  再考虑给 `ReadSteamId` 加保护（例如改用 `SteamAPI_ISteamUser_GetSteamID` 走 `SteamApps` 同族的
+  安全路径，或对 probe 单独 SKIP SteamId、只取 DLC 表）。
+- 未改动 `version.props` / `CHANGELOG.md`（协调者专属）。1.4.10 尚未发版，本条修复可进 1.4.10。
+
+### 0.106.4 下一步建议
+
+1. 处理上面的 Steam probe 崩溃（会影响 V3 / 其它打 loader 游戏的 DLC 授权判定）。
+2. 收尾 1.4.10 时按 `docs/VERSIONING.md` §4 走发版；`CHANGELOG.md` 需补本条 Fixed 条目。
+
+---
+
+## 0.107 2026-12-06：Steam 授权探测崩溃修复（loader 空转发槽）
+
+对话分支：`sess/20261206-fix-steam-probe-crash`（已 `--no-ff` 合回 `ver/1.4.10`，`fa15988`）。
+本条补齐 §0.106.3 留下的待办。
+
+### 0.107.1 根因
+
+不是 Steamworks 用法写错，而是 **CreamAPI 形态的 `steam_api64.dll` 把扁平访问器编成空转发壳**：
+`SteamAPI_SteamUser_v021` / `SteamAPI_SteamApps_v008` / `SteamAPI_SteamUserStats_v012` 这些导出是
+`call/jmp qword ptr [rip+disp]`，转发槽初值 0，且 `SteamAPI_Init` 成功后**也不会被填**。
+调用它们等于 `call qword ptr [0]` → 0xC0000005。托管 `try/catch` 拦不住（CLR 自身就在这条栈上），
+所以只能在调用前判定，不能靠捕获兜底。
+
+### 0.107.2 做了什么
+
+- 新增 `SteamInterfaceResolver`：取接口前先读导出入口机器码，识别三种壳形态
+  （`call [rip+disp]` / `jmp [rip+disp]` / `mov [rip+disp]; jmp rax`）；是壳且槽为 0 就判不可调，
+  改走 `SteamInternal_FindOrCreateUserInterface` + 规范版本串，拿不到一律返回 0。
+- `SteamDllProbe`：SteamID 与 DLC 表**分别尽力而为**。SteamID 拿不到退回 0（只影响展示与
+  `TrustedDisabledDlc` 采信），DLC 表照旧读出——授权判定不再被次要字段拖垮。
+- 候选顺序即语义：Apps **008 在 009 前**（loader 只对 008 返回 `cream_api.ini` 的表）；
+  UserStats **012 在 013 前**（旧 DLL 认 013 却返回错位对象，读数几亿的垃圾值）。
+- 工坊两族只走版本化访问器（loader 对规范版本串会返回非 0 的假对象，`GetFileCount` 恒 0）。
+- 所有 `Bind` 加转发槽校验：槽为 0 的导出当成「没有」，走既有降级路径。
+- 新增自检 `SteamInterfaceResolverChecks`，检查类 **212 → 213**；README / DEVELOPMENT 计数同步。
+
+### 0.107.3 验证
+
+- `cmd /c dev.cmd build`：0 警告 0 错误，`检查类: 213，失败: 0`，`DEV_RESULT=PASS`。
+- 宿主动词直跑（本轮协调者独立复验）：
+  - V3 loader 连跑 3 次全部 `exit=0`，`initialized=true`、`steamId64=76561198370719182`、**507 条 DLC**；
+  - V3 原版备份 `steam_api64_o.dll`：23 条；自带 SDK 版 `steam_api64.dll`：23 条（均不回归）。
+- 真机启动一轮（07:53）：日志 `Steam 宿主 probe：exit=0，耗时 402 ms`，不再有 `0xC0000005`。
+- 成就与工坊动词：SDK 版正常（152 条）；loader 上干净降级为 unsupported，不再崩。
+
+### 0.107.4 没做什么
+
+- 未改 `version.props` / `CHANGELOG.md`（协调者专属）。1.4.10 尚未发版，§0.106 与 §0.107 两条修复都可进 1.4.10。
+- 未做「loader 上成就/工坊可用」的攻坚：loader 本就不转发 `ISteamUserStats`，属于 loader 能力边界，
+  不是启动器缺陷；现在的行为是明确降级并给出原因。
+- 未复查 CK3 / Stellaris 的 DLC 页真机视觉（只到宿主动词层与日志层）。
+
+### 0.107.5 下一步建议
+
+1. 1.4.10 收尾发版时，`CHANGELOG.md` 的 Fixed 段需补：路径对账误报（§0.106）+ Steam 探测崩溃（§0.107）。
+2. 发版前建议在 V3 DLC 页人工看一眼「补丁已生效 ×/×」的计数是否正常（507 条这条口径要能显示出来）。

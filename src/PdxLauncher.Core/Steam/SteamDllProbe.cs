@@ -13,6 +13,15 @@ using System.Runtime.InteropServices;
 /// <para>
 /// 只读：不改游戏目录里的任何文件，也不联网；结束后必定 <c>SteamAPI_Shutdown</c> + Free。
 /// </para>
+/// <para>
+/// <b>取接口一律走 <see cref="SteamInterfaceResolver"/></b>：CreamAPI 形态的 loader 把
+/// <c>SteamAPI_SteamUser_v021()</c> / <c>SteamAPI_SteamApps_v008()</c> 编成转发槽为 0 的空壳，
+/// 直接调就是 <c>call qword ptr [0]</c>（0xC0000005，托管 try/catch 拦不住）。详见该类型的说明。
+/// </para>
+/// <para>
+/// 取 <c>ISteamUser</c> 只为读 SteamID64（界面展示与 <c>DisabledDLC</c> 采信闸门用），
+/// 拿不到就退回 0，<b>不影响 DLC 表</b>——DLC 授权才是补丁是否生效的直接证据。
+/// </para>
 /// </summary>
 internal sealed class SteamDllProbe : ISteamDllProbe
 {
@@ -158,38 +167,125 @@ internal sealed class SteamDllProbe : ISteamDllProbe
 
     private static ulong ReadSteamId(IntPtr library)
     {
-        var user = IntPtr.Zero;
-        if (TryGetDelegate<SteamUserFn>(library, "SteamAPI_SteamUser_v021", out var v21) && v21 is not null)
+        // 先问 FindOrCreate（所有实测 DLL 上都安全）；再退回版本化访问器，
+        // 且只在确认转发槽非 0 时才真的调用。
+        var user = SteamInterfaceResolver.FindInterface(library, ReadHSteamUser(library), SteamInterfaceResolver.UserVersions);
+        if (user == IntPtr.Zero)
         {
-            user = v21();
-        }
-
-        if (user == IntPtr.Zero
-            && TryGetDelegate<SteamUserFn>(library, "SteamAPI_SteamUser_v020", out var v20)
-            && v20 is not null)
-        {
-            user = v20();
+            user = SteamInterfaceResolver.InvokeAccessor(
+                library,
+                "SteamAPI_SteamUser_v",
+                new[] { 23, 22, 21, 20 });
         }
 
         if (user == IntPtr.Zero)
         {
+            // 拿不到账号只是「这一行展示不了」，绝不该让整次探测失败。
             return 0;
         }
 
-        return TryGetDelegate<GetSteamIdFn>(library, "SteamAPI_ISteamUser_GetSteamID", out var getSteamId)
-            && getSteamId is not null
-                ? getSteamId(user)
-                : 0;
+        if (!TryGetDelegate<GetSteamIdFn>(library, "SteamAPI_ISteamUser_GetSteamID", out var getSteamId)
+            || getSteamId is null)
+        {
+            return 0;
+        }
+
+        try
+        {
+            return getSteamId(user);
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// 取当前用户句柄；缺导出或调用失败时退回 1（Steam 的常规用户句柄值，
+    /// 与 Valve 原版访问器内部用的 <c>SteamAPI_GetHSteamUser()</c> 默认情形一致）。
+    /// </summary>
+    /// <param name="library">已 Load 且已 Init 的模块句柄。</param>
+    private static int ReadHSteamUser(IntPtr library)
+    {
+        if (!TryGetDelegate<GetHSteamUserFn>(library, "SteamAPI_GetHSteamUser", out var getHSteamUser)
+            || getHSteamUser is null)
+        {
+            return 1;
+        }
+
+        try
+        {
+            return getHSteamUser();
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// DLC 源可用性判据：<c>GetDLCCount</c> 必须能读出来，且不超过 <see cref="MaxDlcCount"/>。
+    /// <para>
+    /// 这条防的是「版本串认了、对象却错位」：loader 对某些版本会返回一个假指针，读数是垃圾值。
+    /// <b>0 不能算可用</b>：Valve 原版会认它不支持的版本串并返回一个恒 0 的对象
+    /// （实测 SDK 版对 008 就是 0），而 loader 想要的那份表挂在 008 上 ——
+    /// 停在 009 的 23 条就会把「补丁生效」判成「账号只有这些」。真·没有 DLC 的游戏
+    /// 在正确版本上会读到合法的 <c>1..MaxDlcCount</c> 区间；读数离开这个区间就继续回退。
+    /// </para>
+    /// </summary>
+    /// <param name="library">模块句柄。</param>
+    /// <param name="apps">候选接口指针。</param>
+    private static bool AcceptDlcSource(IntPtr library, IntPtr apps)
+    {
+        if (apps == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (!TryGetDelegate<GetDlcCountFn>(library, "SteamAPI_ISteamApps_GetDLCCount", out var getCount)
+            || getCount is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var count = getCount(apps);
+            return count > 0 && count <= MaxDlcCount;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static IReadOnlyList<SteamDlcOwnership> ReadDlcs(IntPtr library)
     {
-        if (!TryGetDelegate<SteamAppsFn>(library, "SteamAPI_SteamApps_v008", out var getApps) || getApps is null)
+        // 与 ReadSteamId 同理：FindOrCreate 优先，访问器兜底且先验槽。
+        var apps = SteamInterfaceResolver.FindInterface(
+            library,
+            ReadHSteamUser(library),
+            SteamInterfaceResolver.AppsVersions,
+            candidate => AcceptDlcSource(library, candidate));
+
+        if (apps == IntPtr.Zero)
         {
-            return Array.Empty<SteamDlcOwnership>();
+            // 一个候选都没验过（读数全是 0 或读不出）。再放一遍不带判据的取法：
+            // 真·没有 DLC 的游戏会得到 count == 0 的空表（正确的结论），
+            // 而不会因为「判据拒了 0」被误报成「DLL 不支持读 DLC」。
+            apps = SteamInterfaceResolver.FindInterface(
+                library,
+                ReadHSteamUser(library),
+                SteamInterfaceResolver.AppsVersions);
+        }
+        if (apps == IntPtr.Zero)
+        {
+            apps = SteamInterfaceResolver.InvokeAccessor(
+                library,
+                "SteamAPI_SteamApps_v",
+                new[] { 9, 8 });
         }
 
-        var apps = getApps();
         if (apps == IntPtr.Zero)
         {
             return Array.Empty<SteamDlcOwnership>();
@@ -250,11 +346,19 @@ internal sealed class SteamDllProbe : ISteamDllProbe
         return results;
     }
 
+    /// <summary>
+    /// 绑定一个导出为委托；导出让「转发槽为 0 的空壳」时返回 false。
+    /// <para>
+    /// loader 会把一部分导出编成 <c>call/jmp qword ptr [槽]</c> 的壳子，槽里可能是 0 ——
+    /// 那种导出绑出来一调就崩，所以绑定前先过一遍 <see cref="SteamInterfaceResolver.IsSafeToInvoke"/>。
+    /// </para>
+    /// </summary>
     private static bool TryGetDelegate<T>(IntPtr library, string exportName, out T? value)
         where T : Delegate
     {
         value = null;
-        if (!NativeLibrary.TryGetExport(library, exportName, out var address) || address == IntPtr.Zero)
+        if (!SteamInterfaceResolver.TryGetExport(library, exportName, out var address)
+            || !SteamInterfaceResolver.IsSafeToInvoke(address))
         {
             return false;
         }
@@ -276,7 +380,7 @@ internal sealed class SteamDllProbe : ISteamDllProbe
     private delegate byte IsSteamRunningFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr SteamAppsFn();
+    private delegate int GetHSteamUserFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate uint GetDlcCountFn(IntPtr apps);
@@ -286,9 +390,6 @@ internal sealed class SteamDllProbe : ISteamDllProbe
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate byte BoolAppFn(IntPtr apps, uint appId);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr SteamUserFn();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate ulong GetSteamIdFn(IntPtr user);

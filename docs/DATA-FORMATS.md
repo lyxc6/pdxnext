@@ -265,6 +265,8 @@ Workshop 目录：<steamapps>\workshop\content\<appid> —— 529340=42 项、11
 - **库来源单一**：`LibrarySnapshot`（可 `Invalidate()`）替代旧的 `Lazy`/`??=`，缩略图 / 目录扫描 / 播放集路由 / 路径重定位共享同一份；`SteamLibraryLocator.FindLibraries` 除注册表 + vdf 外，还合并「上次成功提示」(`SteamLibraryHintStore`) + Steam 默认位置自举 + Paradox 独立库，离线也能找回。
 - **读边界重定位**：`PlaySetRepositoryRouter.GetPlaySetModsAsync/GetModLibraryAsync` 对官方库与自有库统一重定位，是唯一读闸门；`PlaySetEditor.SaveAsync` / `ActivePlaySetLoadFileWriter` 写库与写 `content_load.json` 前再重定位一次；EU5 `PlaysetsJsonRepository.ResolveModPath` 写回前也重定位。
 - **修复入口**：`ModPathRepairer` 的 `Relocate` 只改库里路径 + V0 改写 `ugc_*.mod` 的 `path=`；订阅 mod 只告警、绝不 `MoveDirectory`（内容是 Steam 管的）。
+- **批量对账（写回库）**：`ModPathReconciler.PlanAsync` 用同一套重定位口径扫描激活播放集（`ActivePlaySet`）或全库（`AllLibrary`），只把「磁盘上校验过、且与原值不同」的新路径收进 `ModPathUpdate`；找不到内容的只记 `Unresolved`，**不猜路径、不删行、不搬文件**。`ApplyAsync` 走 `IPlaySetRepository.UpdateModPathsBatchAsync`：官方 sqlite 单事务 + 单次 `.pdxnext.bak` 备份，自有库同语义按 gameId 写；EU5 / CS2 无独立路径列，空操作。**规划必须从原始仓储读**（`PlaySetRepositoryRouter.RawFor` 解析出的 sqlite 实现）：Router 的读边界已经把旧盘路径换成新路径，从它读会误判「无需写回」，库里的旧路径永远修不掉。后台入口 `PathReconciliationService.RunInBackgroundAsync` 在冷启动游戏发现完成、游戏库 / Mod 库刷新、修 mod 路径后触发，先 `AppServices.InvalidateLibrarySnapshotAndCaches()` 让库快照与扫描缓存一起失效再对账。
+- **启动前对齐加载文件**：官方启动器可能在我们不参与时按它自己那份陈旧库写坏 `content_load.json` / `dlc_load.json`（2026-12-02 真机：20 条路径指到不存在的 `D:\app\Steam`）。全部启动入口经 `AppServices.CreateLaunchRequestAsync`，先跑 `ModPathReconciler`（激活播放集范围），再跑 `ActivePlaySetLoadFileWriter.EnsureAlignedAsync`：读现有加载文件，与 `PlaySetEditor.BuildLoadFileContent(..., relocator)` 重算的期望值用 `PlaySetEditor.CompareContent` 比对，**只在有差异时原子重写**（幂等）。任一步失败只 Warn，不阻断启动。设置里的 `PreferredLaunchExePaths` 同时按文件名找回新 exe 或回落标准 exe。
 
 
 **Cities: Skylines 的 mod 不走这套**（2026-10-30 实测）：没有 `.mod` 描述符，也没有 `manifest.txt`。
@@ -499,7 +501,8 @@ normalizedMachineId = MachineGuid（HKLM\SOFTWARE\Microsoft\Cryptography\Machine
 | `fullPlain` | 完整（纯色边） | Uniform | Center | 无 | 完整图居中，空白处露出 `PdxWindowBackgroundBrush` 底色 |
 | `center` | 居中（原始像素） | None | Center | 无 | 1:1 原始像素居中，超出窗口的部分裁掉 |
 
-- 遮罩（`ShellScrim`）只跟「有没有背景图」联动：没有图就隐藏、窗口退回纯色底，与档位无关。
+- 整窗遮罩（`ShellScrim`，含标题栏顶部渐隐带）只在有背景图时才有意义；是否显示由「背景遮罩」开关决定（默认关，关 = 主页背景图原样显示），高对比度模式始终保留。
+- 内容页灰纱（`PdxPageVeilBrush`）恒定：深色主题 #991B1B1F / 浅色主题 #99FFFFFF / 高对比度纯黑，保证背景图上的正文可读；主页 XAML 用 `Background="Transparent"` 保持无纱。内容宿主底色恒透明（高对比度黑），不受开关影响。
 - 切档**不重新解码大图**，只改 `ImageBrush` 的 Stretch / 对齐；`fullBlur` 首次需要模糊铺底时才懒加载那 96 px 的副本。
 - 设置页改档立即重画（`MainWindow.OnBackgroundDisplayChanged` 派发到 UI 线程），重启后从 settings.json 恢复。
 
@@ -780,6 +783,11 @@ GET https://store.steampowered.com/api/appdetails?appids=<appId>&filters=categor
 
 `OnlineHosts` 里新增两个精确主机（禁子域）：`steamcommunity.com`、`api.steampowered.com`。`images.steamusercontent.com`（封面图 CDN）与 `store.steampowered.com` 原本就在。`XamlImage` 只认本地文件，封面仍要先经 `AssetDownloader` 落到 `data\workshop-info\steam\` 或 `data\workshop-info\pdx\`（见 §19）。
 
+**2026-12-05 追加**：放行 `steamuserimages-a.akamaihd.net`（Akamai 时代的老用户内容 CDN）。
+工坊详情页的画廊原图与部分正文配图仍指向这里，真机日志里 30 条「素材域名不在白名单内，拒绝下载」
+全部是它；不放行会让详情图片墙成片空白。`RequestThrottle` 给它配了与
+`images.steamusercontent.com` 同档策略（4 并发 / 100 ms / 冷却 5–30 分钟）。只放行精确主机，不做子域通配。
+
 ### 18.5 订阅 / 安装状态（Steamworks 宿主子进程，keyless 网页拿不到）
 
 上面 18.1–18.4 三路网页接口**都只能看公开数据**：某个条目有多少订阅、描述是什么，但拿不到「当前账号订阅了哪些」「装没装」「要不要更新」「本地是否禁用」。这些只有 Steamworks 自己的 `ISteamUGC` 知道，必须以游戏的 appId 调 `SteamAPI_Init`。
@@ -1049,6 +1057,47 @@ data\workshop-info\
 - `WorkshopInfoCache` 的写盘是「标脏 + 显式 `Flush`」：条目的 `Upsert`/`SetCover`/`SetDetail` 只改内存，全部封面处理完后一次 `Flush()`，避免一页 30 次原子写索引。
 - 进程退出 / 设置页清缓存 / 下次查询结束都会 `Flush`，不丢数据。
 
+### 19.6.1 后台补齐（2026-12-05）
+
+列表页的 `FillCoversAsync` **只补当前可见页**，翻页 / 换游戏会 `CancelCoverFill()`，
+被取消的下载不会续传 —— 真机上出现过「某一页只补了一半，剩下的永远空着」。
+`src/PdxLauncher.App/Services/WorkshopCoverBackfillService.cs` 接管这部分：
+
+| 项 | 规则 |
+| --- | --- |
+| 任务源 | `WorkshopInfoCache.Snapshot(steam, 当前 gameId)` 里 `CoverUrl` 非空、`TryGetCachedCover` 未命中的条目 |
+| 范围 | **只补当前游戏**；换游戏 `Clear()` 后按新游戏重建 |
+| 优先级 | 页面用 `RequestPriority(source, ids)` 把本页缺图条目提到队首，其次按快照顺序 |
+| 速率 | 每张之间 150 ms（`DefaultInterval`），单轮上限 40 张，不叠加自己的并发（下载器内部 2 并发 + host 闸门 4 并发/100ms） |
+| 触发 | 工坊页查询成功后 `StartBackgroundCoverBackfill()`；页面卸载 `StopBackgroundCoverBackfill()` |
+| 失败 | 单条失败记 6 小时内存退避（`IsInBackoff`）；连续 3 张失败暂停整轮 10 分钟 |
+| 记账 | 与列表/详情共用 `WorkshopImageCache.EnsureCoverAsync`（单飞 + `SetCover`），落盘结果立刻进引用集 |
+
+### 19.6.2 本地 thumbnail.png 优先（2026-12-05）
+
+已安装的工坊 mod 目录里通常就带着封面（实测 Stellaris 263/307、EU4 67、EU5 22/22 个 mod 都有
+`thumbnail.png`）。`WorkshopViewModel.ApplyLocalThumbnail` 在建行时（缓存封面未命中之后）先走
+`ModThumbnailResolver.Resolve` 找本地图：
+
+- 命中 → 直接绑 `CoverPath`，**不发网络请求**，首帧即有图；
+- 本地图**不写 `cover_file`**：它不在缓存目录里，配额清理不会碰它，也不会让「磁盘已有缓存封面」的判定
+  指向一个用户可能手动删掉的路径；
+- 本地图同样享受 `ThumbnailVariants` 的 96/256 变体（列表 72 DIP 用 96 档）。
+
+### 19.6.3 单一封面落地器（2026-12-05）
+
+`AppServices.WorkshopCovers` 是**唯一**的 `WorkshopImageCache` 实例，列表页 / 详情页 / 后台补齐全部注入它。
+先前列表页直连 `IAssetDownloader`，与后台补齐各跑一套：真机上同一 URL 被并发下载两次
+（日志里 `3834689425.png` 落了 2 份字节）。统一后按 URL 单飞，一次只落一份。
+
+### 19.6.4 缩略图变体的路径规范化（2026-12-05）
+
+`ThumbnailVariants.GenerateAsync` 曾对**所有**封面生成失败：封面相对名是 `steam/123.png`，
+拼出来是 `...\workshop-info\steam/123.png`（混用分隔符），WinRT `StorageFile.GetFileFromPathAsync`
+直接抛 `COMException UNABLE_TO_MASK_PATH`，96/256 两档一张也没生成过（安装版日志里已有 25 条）。
+现在交给 WinRT 前先 `IFileSystem.GetFullPath`（即 `Path.GetFullPath`）统一成平台分隔符。
+修后实测 30 张封面全部产出 `.96.png` / `.256.png`（源图小于 96px 的按「只缩不放」跳过）。
+
 ### 19.7 同一张图只存一份
 
 三条规则，实现分别在 `WorkshopInfoCache.TryGetCachedCoverForUrl` 与 `WorkshopImageCache.EnsureScreenshotAsync`：
@@ -1131,9 +1180,20 @@ data\workshop-info\
 | `cache:theme-assets:<gameId>` | 主题素材索引（每游戏一条） | `data\<gameId>.assets.json` |
 
 磁盘只保留图片本身（`theme-cache\`、`news-cache\`、`mod-cache\`、`workshop-info\`、`image-cache\`），
-索引 JSON 已全部入库。`workshop-info\` 目录（工坊封面/截图）另有 100 MB 磁盘配额：
-`CoverDiskQuota` 启动时后台扫一轮、每次下载后再防抖扫一轮，超限按「最久没写过」删到 90 MB，
-最近 10 分钟内写过的文件不删。
+索引 JSON 已全部入库。`workshop-info\` 目录（工坊封面/截图）另有一个磁盘配额：
+`CoverDiskQuota` 启动时后台扫一轮、每次下载后再防抖扫一轮，超限按「最久没写过」删到目标量。
+
+**2026-12-05 起配额改为按引用保护**：
+
+| 项 | 旧 | 新 |
+| --- | --- | --- |
+| 上限 / 目标 | 100 / 90 MB | **200 / 180 MB** |
+| 删除顺序 | 最久没写过 | 最久没写过的**孤儿文件**；仍被 `workshop_items.cover_file` / `workshop_covers.cover_file` 引用的封面不删 |
+| 变体 | 一起删 | 原图的 `.96.png` / `.256.png` 随原图一起保护 |
+
+原因：旧上限在真机上反复触发「已清理 99–125 个文件、释放 29–38 MB」，删掉刚补齐的封面并清空
+DB 记账，下次进页面又要重下 —— 后台补齐等于白做。引用集由 `WorkshopInfoCache.ListCoverFiles()`
+（背后是 `IWorkshopItemStore.ListCoverFiles()`，一次 `UNION` 查两张表）在每轮清理时重新取。
 
 剩余四个 JSON 文档（主题素材、DLC 简介、新闻卡片、mod 缩略图索引）的写入走
 `DebouncedDocumentFile`：500 ms 内多次改只落盘一次，窗口关闭时由 `AppServices.FlushCaches()`

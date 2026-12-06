@@ -34,11 +34,7 @@ public sealed class SettingsViewModel : LocalizedObservableObject
 
     public ObservableCollection<McpAccessKey> McpAccessKeys { get; } = new();
 
-    public ObservableCollection<McpCallHistoryEntry> McpRecentCalls { get; } = new();
-
-    public ObservableCollection<McpChangePlan> McpChangePlans { get; } = new();
-
-    public bool HasMcpChangePlans => McpChangePlans.Count > 0;
+    public ObservableCollection<McpCallRowViewModel> McpRecentCalls { get; } = new();
 
     public IReadOnlyList<string> McpClientKinds { get; } = McpClientCatalog.All
         .Select(client => client.DisplayName)
@@ -75,74 +71,19 @@ public sealed class SettingsViewModel : LocalizedObservableObject
         }
     }
 
-    public void RefreshMcpChangePlans()
+    /// <summary>MCP 写命令改了某个设置项后，从 UI 线程刷新绑定与 MCP 概览。</summary>
+    public void RefreshAfterMcpSettingChange(string key)
     {
-        if (!AppServices.IsInitialized)
+        if (string.IsNullOrWhiteSpace(key))
         {
+            OnPropertyChanged(string.Empty);
             return;
         }
 
-        try
-        {
-            McpChangePlans.Clear();
-            foreach (var plan in new McpChangePlanStore(AppServices.Database).List())
-            {
-                McpChangePlans.Add(plan);
-            }
-
-            OnPropertyChanged(nameof(HasMcpChangePlans));
-        }
-        catch (Exception exception)
-        {
-            AppServices.Logger.Warn("读取 MCP 变更计划失败：" + exception.Message);
-        }
-    }
-
-    public async Task<bool> ApproveMcpChangePlanAsync(string planId)
-    {
-        if (!AppServices.IsInitialized)
-        {
-            return false;
-        }
-
-        var store = new McpChangePlanStore(AppServices.Database);
-        var plan = store.Get(planId);
-        if (plan is null
-            || plan.Status != McpChangePlanStatus.AwaitingApproval
-            || McpChangePlanPolicy.IsExpired(plan, DateTimeOffset.UtcNow))
-        {
-            RefreshMcpChangePlans();
-            return false;
-        }
-
-        if (!store.UpdateStatus(planId, McpChangePlanStatus.Approved, "app"))
-        {
-            RefreshMcpChangePlans();
-            return false;
-        }
-
-        var applied = await McpChangePlanExecutor.ApplyAsync(
-            plan,
-            AppServices.GameCatalog,
-            AppServices.PlaySets,
-            AppServices.Settings,
-            AppServices.SettingsStore).ConfigureAwait(true);
-        store.UpdateStatus(planId, applied ? McpChangePlanStatus.Applied : McpChangePlanStatus.Failed, "app");
-        RefreshMcpChangePlans();
-        return applied;
-    }
-
-    public bool RejectMcpChangePlan(string planId)
-    {
-        if (!AppServices.IsInitialized)
-        {
-            return false;
-        }
-
-        var result = new McpChangePlanStore(AppServices.Database)
-            .UpdateStatus(planId, McpChangePlanStatus.Rejected, "app");
-        RefreshMcpChangePlans();
-        return result;
+        OnPropertyChanged(key);
+        OnPropertyChanged(nameof(HasMcpWriteCapability));
+        OnPropertyChanged(nameof(McpPermissionModeText));
+        RefreshMcpPermissions();
     }
 
     public bool SetMcpAccessKeyEnabled(string id, bool enabled) =>
@@ -212,8 +153,10 @@ public sealed class SettingsViewModel : LocalizedObservableObject
     public bool HasMcpWriteCapability =>
         McpAccessKeys.Any(key =>
             key.CapabilityList.Contains(McpCapabilityCatalog.UploadWrite, StringComparer.Ordinal)
-            || key.CapabilityList.Contains(McpCapabilityCatalog.PlaySetsPlan, StringComparer.Ordinal)
-            || key.CapabilityList.Contains(McpCapabilityCatalog.SettingsPlan, StringComparer.Ordinal));
+            || key.CapabilityList.Contains(McpCapabilityCatalog.PlaySetsWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.SettingsWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.WorkshopWrite, StringComparer.Ordinal)
+            || key.CapabilityList.Contains(McpCapabilityCatalog.SavesWrite, StringComparer.Ordinal));
 
     /// <summary>
     /// 概览的「服务状态」：真实探测结果优先，没探测过就显示「未检测」。
@@ -344,10 +287,10 @@ public sealed class SettingsViewModel : LocalizedObservableObject
     /// <summary>筛选结果为空时显示「暂无调用记录」；不能用 HasMcpRecentCalls 直接当可见性。</summary>
     public bool HasNoMcpRecentCalls => McpRecentCalls.Count == 0;
 
-    /// <summary>工具筛选项：全部 + 目录里的每个工具；不再手写旧 6 个名字。</summary>
+    /// <summary>工具筛选项：全部 + 目录里的每个工具；标签是本地化名 + 机器名，值仍是机器名。</summary>
     public IReadOnlyList<McpFilterOption> McpFilterToolOptions =>
         new[] { new McpFilterOption(T(Keys.CommonAll), null) }
-            .Concat(McpToolCatalog.Tools.Select(tool => new McpFilterOption(tool.Name, tool.Name)))
+            .Concat(McpToolCatalog.Tools.Select(tool => new McpFilterOption(McpToolNameText.Label(tool.Name), tool.Name)))
             .ToArray();
 
     /// <summary>结果筛选项：全部 / 成功 / 工具错误 / 协议错误 / 内部错误。</summary>
@@ -367,12 +310,87 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             .Concat(McpAccessKeys.Select(key => new McpFilterOption(key.DisplayName + " · " + key.KeyPrefix, key.Id)))
             .ToArray();
 
-    /// <summary>密钥列表变化后刷新密钥筛选项（ItemsSource 是重新计算的）。</summary>
+    // 三个下拉的选中项。选项列表每次访问都是新实例（标签随语言变），所以选中项必须由
+    // 值重新解析出来，不能留着旧列表里的那个实例 —— 否则换 ItemsSource 后下拉会空掉。
+    private McpFilterOption? _mcpSelectedToolFilter;
+    private McpFilterOption? _mcpSelectedOutcomeFilter;
+    private McpFilterOption? _mcpSelectedKeyFilter;
+
+    public McpFilterOption? McpSelectedToolFilter
+    {
+        get => _mcpSelectedToolFilter;
+        set => SetFilter(ref _mcpSelectedToolFilter, value, nameof(McpSelectedToolFilter));
+    }
+
+    public McpFilterOption? McpSelectedOutcomeFilter
+    {
+        get => _mcpSelectedOutcomeFilter;
+        set => SetFilter(ref _mcpSelectedOutcomeFilter, value, nameof(McpSelectedOutcomeFilter));
+    }
+
+    public McpFilterOption? McpSelectedKeyFilter
+    {
+        get => _mcpSelectedKeyFilter;
+        set => SetFilter(ref _mcpSelectedKeyFilter, value, nameof(McpSelectedKeyFilter));
+    }
+
+    private void SetFilter(ref McpFilterOption? field, McpFilterOption? value, string propertyName)
+    {
+        if (Equals(field, value))
+        {
+            return;
+        }
+
+        field = value;
+        OnPropertyChanged(propertyName);
+    }
+
+    /// <summary>
+    /// 重建三个筛选项列表，并把选中项按 <see cref="McpFilterOption.Value"/> 从新列表里取回。
+    /// 只发通知不重选会让 ComboBox/PdxDropDown 丢选中项（历次「下拉框空白」都是这个原因）；
+    /// 这里还必须是「引用不同就换」——标签不变时新旧实例记录相等，按值判等会留下一个
+    /// 不在新列表里的旧实例，展开下拉时选中态就是空的。
+    /// </summary>
     public void RefreshMcpFilterOptions()
     {
         OnPropertyChanged(nameof(McpFilterToolOptions));
         OnPropertyChanged(nameof(McpFilterOutcomeOptions));
         OnPropertyChanged(nameof(McpFilterKeyOptions));
+
+        ForceFilter(
+            ref _mcpSelectedToolFilter,
+            ResolveFilter(McpFilterToolOptions, _mcpSelectedToolFilter, McpCallFilterTool),
+            nameof(McpSelectedToolFilter));
+        ForceFilter(
+            ref _mcpSelectedOutcomeFilter,
+            ResolveFilter(McpFilterOutcomeOptions, _mcpSelectedOutcomeFilter, McpCallFilterOutcome?.ToString()),
+            nameof(McpSelectedOutcomeFilter));
+        ForceFilter(
+            ref _mcpSelectedKeyFilter,
+            ResolveFilter(McpFilterKeyOptions, _mcpSelectedKeyFilter, McpCallFilterKeyId),
+            nameof(McpSelectedKeyFilter));
+    }
+
+    /// <summary>选中项按引用比对写入：换了列表就换成新列表里的那个实例。</summary>
+    private void ForceFilter(ref McpFilterOption? field, McpFilterOption? value, string propertyName)
+    {
+        if (ReferenceEquals(field, value))
+        {
+            return;
+        }
+
+        field = value;
+        OnPropertyChanged(propertyName);
+    }
+
+    /// <summary>优先沿用当前选中项的值，取不到再退回「生效中的筛选条件」，最后落「全部」。</summary>
+    private static McpFilterOption? ResolveFilter(
+        IReadOnlyList<McpFilterOption> options,
+        McpFilterOption? current,
+        string? activeValue)
+    {
+        return options.FirstOrDefault(option => option.Value == (current?.Value ?? activeValue))
+            ?? options.FirstOrDefault();
     }
 
     public int McpCallTotal { get; private set; }
@@ -398,26 +416,30 @@ public sealed class SettingsViewModel : LocalizedObservableObject
 
     public bool CanMcpCallNextPage => McpCallPage + 1 < McpCallPageCount;
 
-    public void RefreshMcpCalls(string? toolName = null, McpCallOutcome? outcome = null, string? keyId = null)
+    /// <summary>
+    /// 换一组筛选条件并重新查询（页码已在调用方归零）。
+    /// 必须与 <see cref="RefreshMcpCalls"/> 分开：那一个是「沿用当前筛选刷新」，
+    /// 而三个条件都可能合法地是 null（= 全部），不能拿 null 当「没传参数」。
+    /// </summary>
+    public void ApplyMcpCallFilter(string? toolName, McpCallOutcome? outcome, string? keyId)
+    {
+        McpCallFilterTool = toolName;
+        McpCallFilterOutcome = outcome;
+        McpCallFilterKeyId = keyId;
+        RefreshMcpCalls();
+    }
+
+    /// <summary>按当前筛选刷新一页记录；不带参数时沿用上一次筛选（翻页、刷新按钮都走这里）。</summary>
+    public void RefreshMcpCalls()
     {
         if (!AppServices.IsInitialized)
         {
             return;
         }
 
-        // 显式传入的筛选覆盖当前条件；不传则沿用上一次筛选（翻页时用）。
-        if (toolName is not null || keyId is not null || outcome is not null)
-        {
-            McpCallFilterTool = toolName;
-            McpCallFilterOutcome = outcome;
-            McpCallFilterKeyId = keyId;
-        }
-        else
-        {
-            toolName = McpCallFilterTool;
-            outcome = McpCallFilterOutcome;
-            keyId = McpCallFilterKeyId;
-        }
+        var toolName = McpCallFilterTool;
+        var outcome = McpCallFilterOutcome;
+        var keyId = McpCallFilterKeyId;
 
         try
         {
@@ -431,7 +453,7 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             McpRecentCalls.Clear();
             foreach (var entry in entries)
             {
-                McpRecentCalls.Add(entry);
+                McpRecentCalls.Add(new McpCallRowViewModel(entry));
             }
 
             McpCallTotal = stats.Total;
@@ -466,6 +488,9 @@ public sealed class SettingsViewModel : LocalizedObservableObject
             McpCallFilterTool = null;
             McpCallFilterOutcome = null;
             McpCallFilterKeyId = null;
+            // 清空后筛选回到「全部」：下拉的选中项也要跟着回到第一项，否则框上还留着旧条件，
+            // 而列表里已经没有那条记录可供对应了。
+            RefreshMcpFilterOptions();
             RefreshMcpCalls();
         }
         catch (Exception exception)
@@ -1421,7 +1446,8 @@ public sealed class SettingsViewModel : LocalizedObservableObject
     }
 
     /// <summary>
-    /// 内容页背景纱开关：默认关；保存后立即刷新全局主题资源，不需要重新导航。
+    /// 整窗背景压暗开关：默认关；保存后只刷新整窗渐变压暗显隐，不需要重新导航。
+    /// 内容页灰纱恒定，主页透明例外，不受此开关影响。
     /// </summary>
     public bool PageVeilEnabled
     {
@@ -3417,6 +3443,10 @@ public sealed class SettingsViewModel : LocalizedObservableObject
         // 本地模型行自己会在语言切换时重发文案（基类按弱登记逐个通知），
         // 这里不再重建行——重建会把在途的下载/校验状态和刚弹的操作结果一起丢掉。
         // 术语词典是用户数据，同样不动。
+
+        // MCP 筛选项带本地化标签（「列出游戏 · list_games」），选项列表要按新语言重建；
+        // 调用记录行自己会重发属性通知，不用重建集合。
+        RefreshMcpFilterOptions();
 
         // 探测结果是拼好的句子，语言切换后要按新语言重建。
         if (_translateTestResults is { Count: > 0 })

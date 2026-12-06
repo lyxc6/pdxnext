@@ -15,14 +15,15 @@
                 <ResourceDictionary Source="Controls/NewsCarousel.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- 页面纱是唯一需要按设置实时切换的主题画笔；用单一 StaticResource 确保运行时更新可靠。 -->
+            <!-- 页面纱是主题相关的主题画笔；内容页恒用旧版灰纱，主页例外（Transparent）。开关只管整窗压暗。 -->
             <SolidColorBrush x:Key="PdxPageVeilBrush" Color="#991B1B1F" />
 
             <!--
                 内容区（NavigationView 的 ContentGrid）底色：框架模板给的是 LayerFillColorDefaultBrush
-                （#4C3A3A3A，30% 灰），会把整窗背景图压出一层灰。
-                这里换成本项目自己的画笔，由 PageVeilTheme 按「页面背景遮罩」开关着色：关 = 全透明，
-                开 = 回到框架那层灰。控件级的覆盖见 MainWindow.xaml 的 NavigationView.Resources。
+                （#4C3A3A3A，30% 灰），会把整窗背景图压出一层灰，连主页也跟着发灰。
+                这里换成本项目自己的画笔：非高对比度恒透明（整窗背景图原样透出，主页无灰），
+                高对比度不透明黑；内容页可读性由页面纱负责。控件级的覆盖见 MainWindow.xaml 的
+                NavigationView.Resources。
             -->
             <SolidColorBrush x:Key="PdxContentAreaBrush" Color="#00000000" />
 
@@ -31,14 +32,14 @@
                 卡片描边 / 图片占位 / 遮罩文字。
                 其余一律用 WinUI 内置主题资源（TextFillColor*、CardBackgroundFillColor*、SubtleFillColor*、
                 LayerFillColor*），这样 Light / Dark / HighContrast 由框架统一负责，切换主题不会缺资源。
-                例外是上面的 PdxPageVeilBrush：它由 PageVeilTheme 按设置与实际主题显式更新。
+                例外是上面的 PdxPageVeilBrush / PdxContentAreaBrush：由 PageVeilTheme 按深浅 / 高对比度主题显式更新。
 
                 整窗背景（方案 B）：游戏主题背景图铺满窗口，标题栏与 NavigationView 浮在图上，所以
-                  · PdxWindowScrimBrush 压在图与文字之间，保证对比度；
-                    显隐由设置「页面背景遮罩」控制，默认关（关=背景图原样显示）；高对比度始终保留黑遮罩；
+                  · PdxWindowScrimBrush 压在图与文字之间，是设置「背景遮罩」唯一控制的东西：
+                    默认关（背景图原样显示），开启后整窗渐变压暗；高对比度始终保留黑遮罩；
                   · PdxPaneGlassBrush 是左栏的玻璃底，透过它能看见图；
-                  · PdxPageVeilBrush 是内容页的纱，主页例外（Transparent，直接把图当主视觉）；
-                    是否显示由同一个设置开关控制，默认关；高对比度始终保留黑纱；
+                  · PdxPageVeilBrush 是内容页的纱，恒为旧版灰纱（主页例外：Transparent，直接把图当主视觉）；
+                    深浅主题各一份，高对比度纯黑，与「背景遮罩」开关无关，保证亮背景图上的文字可读；
                   · PdxCardGlassBrush 是主页卡片的玻璃底；
                   · PdxTopScrimBrush 是标题栏条顶部的渐隐压暗，随 PdxWindowScrimBrush 一起显隐；
                     默认关时顶部不再压暗。
@@ -49,7 +50,7 @@
                 同名键的优先级高于本字典自己的 ThemeDictionaries（实测左栏与内容区仍取框架值）。
                 真正生效的覆盖写在 MainWindow.xaml 的 NavigationView.Resources（控件级作用域更近）：
                   NavigationViewContentBackground —— 内容宿主 ContentGrid 的底色（框架给 30% 灰 #4C3A3A3A，
-                    会把整窗背景图压出一层灰；这里换成 PdxContentAreaBrush，由遮罩开关控制显隐）
+                    会把整窗背景图压出一层灰；这里换成 PdxContentAreaBrush，恒透明、高对比度黑）
                   NavigationViewDefaultPaneBackground / NavigationViewExpandedPaneBackground / NavigationViewTopPaneBackground
                     —— 左栏底色；当前保持框架默认（透明），背景图直接透出来，不额外加灰。
             -->
