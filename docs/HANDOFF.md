@@ -8022,3 +8022,58 @@ mod 名和行尾三个按钮完全看不见，右栏也不能滚动到这些内�
 
 1. 1.4.10 收尾发版时，`CHANGELOG.md` 的 Fixed 段需补：路径对账误报（§0.106）+ Steam 探测崩溃（§0.107）。
 2. 发版前建议在 V3 DLC 页人工看一眼「补丁已生效 ×/×」的计数是否正常（507 条这条口径要能显示出来）。
+
+---
+
+## 0.108 2026-12-06：1.4.10 发版
+
+对话分支：`sess/20261206-release-1.4.10`（发版直接在 `ver/1.4.10` 上收口，无独立 sess 分支提交）。
+
+### 0.108.1 做了什么
+
+- `version.props` 1.4.9 → **1.4.10**（`Version` / `FileVersion` / `AssemblyVersion` 同步），
+  `CHANGELOG.md` 新增 `## [1.4.10] - 2026-12-06`（Added / Changed / Fixed 三节）。
+- `ver/1.4.10` 以 `--no-ff` 合进 `main`（`8451090`），冻结提交 `c977c45` 从 `integration-branch`
+  移除 `ver/1.4.10`，打 tag `v1.4.10`（指向 `c977c45`），`main` 与 tag 均已推送。
+  本轮 `integration-branch` 变回空清单 —— 下个版本要先从 `main` 开新 `ver` 分支并登记。
+
+### 0.108.2 验证
+
+- `cmd /c dev.cmd build`：0 警告 0 错误，`检查类: 213，失败: 0`，`DEV_RESULT=PASS`。
+- `cmd /c publish.cmd`：构建 + 自检通过，`dist\PdxNext` 约 230 MB；发布产物 `FileVersion=1.4.10.0`。
+- `python tools\build-installer.py`：`PdxNext-Setup-1.4.10.exe` 90,114,550 B，
+  sha256 `7babdb3187468741292683a3db8cc60b545b14b15634b5e50c07e7ac15a92d4f`。
+- 静默安装（Setup 先复制到 ASCII 目录 `C:\temp\pdx1410-setup`，装到 `C:\Temp\pdx1410\install`，
+  `/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART`）exit 0；`tools\verify-installed-version.ps1
+  -Path <安装目录>\PdxLauncher.App.exe` 输出 `OK … FileVersion=1.4.10.0`，退出码 0。
+  注意：该脚本的 `-Path` 收的是 **exe 完整路径**，传目录会报 `actual=` 空值（本轮踩过一次）。
+
+### 0.108.3 交互性能：导航 PASS，滚动门禁 FAIL（已查清非本版回归）
+
+- 导航（干净复测，`20261206-080807-Navigation`）：`PERF_RESULT=PASS`，
+  nav Max 236.0 ms、p95 38.1 ms，四场景全在线内（阈值 500 ms）。
+- 滚动：本轮 4 次采集 `FAIL`，p95 49.3 / 38.7 / 44.8 / 45.4 ms（阈值 33.3）。
+  **用当前算法重算历史采集后确认这不是 1.4.10 引入的回归**：
+  - 12-02（1.4.9 之前）`before-scroll` / `after-scroll`：48.7 / 43.5 ms
+  - 12-03（1.4.9 发版当天，报告写 PASS 的那两次）：**34.7 FAIL / 17.0 PASS**
+  - 12-05（本版 UI 改动之前）：47.9 / 52.4 / 51.6 ms
+  结论：本机滚动 p95 长期在 34–52 ms 震荡，33.3 ms 这条线正好切在噪声带中间；
+  1.4.9 的 PASS 属离群值。另外 12-06 那几次 1.4–3.4 ms 的「PASS」是**空窗口假通过**
+  （`Frames.Max` 仅 3–15 ms、`GenerateItems.Count` 只有 10 次、p95 低得不像真实滚动），
+  已于 12-06 用 `a0a98a5`（滚动前等列表进 UIA 树）+ 新脚本的 marker 窗口裁剪修正。
+- 处置：**未放宽任何阈值**，按用户决策记录例外后发版。`scripts/perf-budgets.json` 原样保留。
+
+### 0.108.4 没做什么
+
+- 没有压滚动 p95 到 33.3 ms 以内的优化（需要成就列表分相实化，属独立任务）。
+- 没有旧版本 → 1.4.10 的真机自动更新演练（沿用 1.4.5/1.4.8/1.4.9 的欠账）。
+- 没有肉眼复验 V3 DLC 页「507 条」的界面呈现（只到宿主动词与日志层）。
+
+### 0.108.5 下一步建议
+
+1. 下个版本：按 `docs/VERSIONING.md` §5.1 从 `main` 开新 `ver` 分支并先在 `main` 登记
+   （当前 `integration-branch` 为空）。
+2. **滚动性能门禁需要重新标定**：既然 33.3 ms 在本机长期不可达（含 1.4.9 时代），
+   要么把成就列表实化优化到真正 <33 ms，要么按 `docs/PERF-METHOD.md` 的「同机同会话改前改后对照」
+   口径重新定义这条硬门禁，避免每次发版都在噪声带里判 FAIL。
+3. 补一次「旧版本 → 1.4.10」自动更新演练，并更新 README 截图。
